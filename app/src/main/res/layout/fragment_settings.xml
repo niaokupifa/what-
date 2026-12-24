@@ -266,7 +266,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
                 android:lineSpacingExtra="3dp"
-                android:text="版本：v4.0.0（艾宾浩斯 SM-2 闪卡记忆引擎版）\n集成长按右滑框选识屏、长难句 X-Ray、艾宾浩斯遗忘曲线刷卡复习、长按上滑桌面微复习与 Anki 词库导出。"
+                android:text="版本：v5.0.0（词根星轨图谱与悬浮跟读教练版）\n查词自动拆解拉丁/希腊词根词缀并生成可点击星轨词族图谱，悬浮条新增「🎙跟读」发音实时打分教练。"
                 android:textColor="@color/text_secondary"
                 android:textSize="12.5sp" />
         </LinearLayout>

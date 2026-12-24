@@ -208,6 +208,12 @@ class BuiltInDictionary(private val context: Context) {
                 sb.append("\n词形：").append(forms)
             }
 
+            // v5.0.0: Offline prefix/root/suffix etymology & cognate family
+            val morph = com.whatorb.app.graph.MorphRootAnalyzer.analyze(entry.word)
+            if (morph != null) {
+                sb.append("\n\n").append(com.whatorb.app.graph.MorphRootAnalyzer.formatCompact(morph))
+            }
+
             return sb.toString().trim()
         }
 

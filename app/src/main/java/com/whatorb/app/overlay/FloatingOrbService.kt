@@ -716,12 +716,21 @@ class FloatingOrbService : Service() {
         val btnKeyboard = view.findViewById<ImageButton>(R.id.btnKeyboard)
         val btnClose = view.findViewById<ImageButton>(R.id.btnClose)
         val btnSend = view.findViewById<ImageButton>(R.id.btnSend)
+        val btnShadowing = view.findViewById<LinearLayout>(R.id.btnShadowing)
         val btnSpeak = view.findViewById<LinearLayout>(R.id.btnSpeak)
         val btnCopy = view.findViewById<LinearLayout>(R.id.btnCopy)
 
         btnVoice.setOnClickListener {
             hideTextInput()
             startVoiceListening()
+        }
+
+        btnShadowing.setOnClickListener {
+            val target = currentSpeakTarget.ifBlank { currentQueryText }.trim()
+            if (target.isNotEmpty()) {
+                hideTextInput()
+                startVoiceListening(shadowingTarget = target)
+            }
         }
 
         btnKeyboard.setOnClickListener {
@@ -926,13 +935,15 @@ class FloatingOrbService : Service() {
         submitQuery(text)
     }
 
-    private fun startVoiceListening() {
+    private fun startVoiceListening(shadowingTarget: String? = null) {
         activeQueryJob?.cancel()
         latestPartialText = ""
-        currentAnswerText = ""
-        currentSpeakTarget = ""
-        tvSourceBadge?.visibility = View.GONE
-        answerActionsRow?.visibility = View.GONE
+        if (shadowingTarget == null) {
+            currentAnswerText = ""
+            currentSpeakTarget = ""
+            tvSourceBadge?.visibility = View.GONE
+            answerActionsRow?.visibility = View.GONE
+        }
 
         val hasAudioPerm = ContextCompat.checkSelfPermission(
             this,
@@ -957,6 +968,24 @@ class FloatingOrbService : Service() {
 
         stopListeningInternal()
 
+        fun handleSpokenResult(spoken: String) {
+            if (shadowingTarget != null) {
+                val res = com.whatorb.app.voice.PronunciationScorer.score(shadowingTarget, spoken)
+                orbView?.orbState = OrbState.ANSWERING
+                setStatusDotColor(
+                    if (res.score >= 78) Color.parseColor("#22C55E") else Color.parseColor("#F59E0B")
+                )
+                tvQuery?.text = "🎙 跟读评测：$shadowingTarget"
+                tvSourceBadge?.visibility = View.VISIBLE
+                tvSourceBadge?.text = "得分 ${res.score}/100 · ${res.grade}"
+                answerScroll?.visibility = View.VISIBLE
+                tvAnswer?.text = res.feedback
+                answerActionsRow?.visibility = View.VISIBLE
+            } else {
+                submitQuery(spoken)
+            }
+        }
+
         try {
             val recognizer = SpeechRecognizer.createSpeechRecognizer(this)
             speechRecognizer = recognizer
@@ -964,8 +993,12 @@ class FloatingOrbService : Service() {
                 override fun onReadyForSpeech(params: Bundle?) {
                     isListening = true
                     orbView?.orbState = OrbState.LISTENING
-                    setStatusDotColor(Color.parseColor("#38BDF8"))
-                    tvQuery?.text = getString(R.string.status_listening)
+                    setStatusDotColor(Color.parseColor(if (shadowingTarget != null) "#EC4899" else "#38BDF8"))
+                    tvQuery?.text = if (shadowingTarget != null) {
+                        "🎙 请跟读：$shadowingTarget"
+                    } else {
+                        getString(R.string.status_listening)
+                    }
                 }
 
                 override fun onBeginningOfSpeech() {}
@@ -987,7 +1020,7 @@ class FloatingOrbService : Service() {
                     orbView?.setAudioLevel(0f)
                     val fallbackText = latestPartialText.trim()
                     if (fallbackText.isNotEmpty()) {
-                        submitQuery(fallbackText)
+                        handleSpokenResult(fallbackText)
                         return
                     }
                     orbView?.orbState = OrbState.IDLE
@@ -1000,7 +1033,7 @@ class FloatingOrbService : Service() {
                         SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "语音识别网络异常，可直接打字提问"
                         else -> "语音暂不可用 (code $error)，可直接打字提问"
                     }
-                    showTextInput()
+                    if (shadowingTarget == null) showTextInput()
                 }
 
                 override fun onResults(results: Bundle?) {
@@ -1011,7 +1044,7 @@ class FloatingOrbService : Service() {
                         ?.takeIf { it.isNotEmpty() }
                         ?: latestPartialText.trim()
                     if (finalText.isNotEmpty()) {
-                        submitQuery(finalText)
+                        handleSpokenResult(finalText)
                     } else {
                         orbView?.orbState = OrbState.IDLE
                         setStatusDotColor(Color.parseColor("#F59E0B"))
@@ -1039,7 +1072,10 @@ class FloatingOrbService : Service() {
                     RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                     RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
                 )
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, config.speechLanguage)
+                putExtra(
+                    RecognizerIntent.EXTRA_LANGUAGE,
+                    if (shadowingTarget != null) "en-US" else config.speechLanguage
+                )
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
                 putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
@@ -1047,16 +1083,20 @@ class FloatingOrbService : Service() {
 
             isListening = true
             orbView?.orbState = OrbState.LISTENING
-            setStatusDotColor(Color.parseColor("#38BDF8"))
-            tvQuery?.text = getString(R.string.status_listening)
-            answerScroll?.visibility = View.GONE
+            setStatusDotColor(Color.parseColor(if (shadowingTarget != null) "#EC4899" else "#38BDF8"))
+            tvQuery?.text = if (shadowingTarget != null) {
+                "🎙 请跟读：$shadowingTarget"
+            } else {
+                getString(R.string.status_listening)
+            }
+            if (shadowingTarget == null) answerScroll?.visibility = View.GONE
             recognizer.startListening(intent)
         } catch (_: Exception) {
             isListening = false
             orbView?.orbState = OrbState.IDLE
             setStatusDotColor(Color.parseColor("#F59E0B"))
             tvQuery?.text = "启动语音失败，可直接打字查词"
-            showTextInput()
+            if (shadowingTarget == null) showTextInput()
         }
     }
 

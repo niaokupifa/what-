@@ -79,6 +79,11 @@ class HomeFragment : Fragment() {
             }
         }
 
+        binding.wordGraphView.onNodeClickListener = { clickedWord ->
+            binding.etQuickSearch.setText(clickedWord)
+            runQuickSearch()
+        }
+
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 FloatingOrbService.isRunning.collect { running ->
@@ -187,11 +192,20 @@ class HomeFragment : Fragment() {
                 if (localHit != null) {
                     binding.tvQuickSource.text = "⚡ ${localHit.sourceLabel} · ${localHit.elapsedMs}ms"
                     binding.tvQuickResult.text = localHit.formattedText
+                    val morph = com.whatorb.app.graph.MorphRootAnalyzer.analyze(localHit.headword)
+                    if (morph != null && morph.cognates.isNotEmpty()) {
+                        val rootLabel = morph.rootKey?.let { "$it(${morph.rootMeaning.orEmpty()})" }.orEmpty()
+                        binding.wordGraphView.setGraph(localHit.headword, rootLabel, morph.cognates)
+                        binding.wordGraphView.visibility = View.VISIBLE
+                    } else {
+                        binding.wordGraphView.visibility = View.GONE
+                    }
                     host.settingsRepo.addHistoryItem(query, localHit.formattedText)
                     refreshDashboard()
                     return@launch
                 }
             }
+            binding.wordGraphView.visibility = View.GONE
 
             if (cfg.lookupMode == LookupMode.BUILTIN_ONLY || cfg.lookupMode == LookupMode.MDX_ONLY) {
                 binding.tvQuickSource.text = "本地词典未命中"
