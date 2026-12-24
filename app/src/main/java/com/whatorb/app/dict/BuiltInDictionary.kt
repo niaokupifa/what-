@@ -72,6 +72,64 @@ class BuiltInDictionary(private val context: Context) {
         return null
     }
 
+    /**
+     * Sub-millisecond prefix autocomplete using the clustered WITHOUT ROWID primary index.
+     */
+    fun suggestPrefix(rawPrefix: String, limit: Int = 5): List<Pair<String, String>> {
+        val prefix = rawPrefix.trim().lowercase()
+        if (prefix.length < 2) return emptyList()
+        val database = ensureReady()
+        val upper = prefix.dropLast(1) + (prefix.last() + 1)
+        val out = ArrayList<Pair<String, String>>(limit)
+        database.rawQuery(
+            "SELECT word, translation FROM entries WHERE sw >= ? AND sw < ? LIMIT ?",
+            arrayOf(prefix, upper, limit.toString())
+        ).use { c ->
+            while (c.moveToNext()) {
+                val word = c.getString(0)
+                val shortCn = c.getString(1).orEmpty().lines().firstOrNull().orEmpty().take(24)
+                out.add(word to shortCn)
+            }
+        }
+        return out
+    }
+
+    /**
+     * Fast offline spell-correction when exact & morphological lookup misses.
+     * Returns Pair(bestEntry, otherSuggestedWords).
+     */
+    fun lookupFuzzy(rawTerm: String): Pair<DictEntry, List<String>>? {
+        val term = rawTerm.trim().lowercase().replace(Regex("[^a-z]"), "")
+        if (term.length < 3) return null
+        val database = ensureReady()
+
+        val candidates = LinkedHashSet<String>()
+        val prefixes = buildList {
+            if (term.length >= 2) add(term.substring(0, 2))
+            add(term.substring(0, 1))
+        }
+        val minLen = (term.length - 2).coerceAtLeast(2)
+        val maxLen = term.length + 2
+
+        for (p in prefixes) {
+            val upper = p.dropLast(1) + (p.last() + 1)
+            database.rawQuery(
+                "SELECT sw FROM entries WHERE sw >= ? AND sw < ? AND length(sw) BETWEEN ? AND ? LIMIT 450",
+                arrayOf(p, upper, minLen.toString(), maxLen.toString())
+            ).use { c ->
+                while (c.moveToNext()) {
+                    candidates.add(c.getString(0))
+                }
+            }
+            if (candidates.size >= 40) break
+        }
+
+        val matches = FuzzyWordMatcher.bestMatches(term, candidates.toList(), maxDistance = 2, limit = 4)
+        val bestWord = matches.firstOrNull() ?: return null
+        val bestEntry = queryExact(database, bestWord) ?: return null
+        return bestEntry to matches.drop(1)
+    }
+
     fun close() {
         synchronized(lock) {
             try {

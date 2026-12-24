@@ -79,8 +79,47 @@ class HomeFragment : Fragment() {
             }
         }
 
+        binding.etQuickSearch.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                val input = s?.toString()?.trim().orEmpty()
+                if (input.length < 2 || input.contains(' ')) {
+                    binding.suggestionList.visibility = View.GONE
+                    return
+                }
+                viewLifecycleOwner.lifecycleScope.launch {
+                    val suggestions = host.dictionaryManager.suggestPrefix(input, limit = 5)
+                    val b = _binding ?: return@launch
+                    b.suggestionList.removeAllViews()
+                    if (suggestions.isEmpty()) {
+                        b.suggestionList.visibility = View.GONE
+                        return@launch
+                    }
+                    b.suggestionList.visibility = View.VISIBLE
+                    val ctx = context ?: return@launch
+                    for ((word, gloss) in suggestions) {
+                        val tv = android.widget.TextView(ctx).apply {
+                            text = "$word  ·  $gloss"
+                            setTextColor(ctx.getColor(R.color.text_secondary))
+                            textSize = 12.5f
+                            setPadding(16, 12, 16, 12)
+                            setOnClickListener {
+                                b.etQuickSearch.setText(word)
+                                b.etQuickSearch.setSelection(word.length)
+                                b.suggestionList.visibility = View.GONE
+                                runQuickSearch()
+                            }
+                        }
+                        b.suggestionList.addView(tv)
+                    }
+                }
+            }
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        })
+
         binding.wordGraphView.onNodeClickListener = { clickedWord ->
             binding.etQuickSearch.setText(clickedWord)
+            binding.suggestionList.visibility = View.GONE
             runQuickSearch()
         }
 
@@ -111,6 +150,7 @@ class HomeFragment : Fragment() {
 
         val cfg = host.settingsRepo.loadConfig()
         b.tvHomeModePill.text = cfg.lookupMode.displayName
+        b.previewOrb.orbTheme = cfg.orbTheme
 
         val history = host.settingsRepo.loadHistory()
         b.tvStatHistory.text = history.size.toString()

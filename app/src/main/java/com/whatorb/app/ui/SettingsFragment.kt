@@ -10,6 +10,7 @@ import androidx.lifecycle.lifecycleScope
 import com.whatorb.app.MainActivity
 import com.whatorb.app.R
 import com.whatorb.app.data.CleanupManager
+import com.whatorb.app.data.OrbTheme
 import com.whatorb.app.databinding.FragmentSettingsBinding
 import com.whatorb.app.overlay.FloatingOrbService
 import kotlinx.coroutines.launch
@@ -48,9 +49,16 @@ class SettingsFragment : Fragment() {
 
         binding.sliderOrbSize.addOnChangeListener { _, value, fromUser ->
             binding.tvOrbSizeLabel.text = "悬浮球大小 (${value.toInt()}dp)"
-            if (fromUser && !suppressChange) {
-                savePreferences()
-            }
+            if (fromUser && !suppressChange) savePreferences()
+        }
+
+        binding.sliderOrbOpacity.addOnChangeListener { _, value, fromUser ->
+            binding.tvOrbOpacityLabel.text = "待机透明度 (${value.toInt()}%)"
+            if (fromUser && !suppressChange) savePreferences()
+        }
+
+        binding.chipGroupOrbTheme.setOnCheckedStateChangeListener { _, _ ->
+            if (!suppressChange) savePreferences()
         }
 
         binding.chipGroupRetention.setOnCheckedStateChangeListener { _, checkedIds ->
@@ -108,6 +116,19 @@ class SettingsFragment : Fragment() {
         binding.sliderOrbSize.value = sizeVal
         binding.tvOrbSizeLabel.text = "悬浮球大小 (${sizeVal.toInt()}dp)"
 
+        val opVal = ((cfg.orbIdleOpacityPercent.coerceIn(40, 100) / 4) * 4).toFloat()
+        binding.sliderOrbOpacity.value = opVal
+        binding.tvOrbOpacityLabel.text = "待机透明度 (${opVal.toInt()}%)"
+
+        binding.chipGroupOrbTheme.check(
+            when (cfg.orbTheme) {
+                OrbTheme.CYBER -> R.id.chipThemeCyber
+                OrbTheme.SUNSET -> R.id.chipThemeSunset
+                OrbTheme.INK -> R.id.chipThemeInk
+                OrbTheme.AURORA -> R.id.chipThemeAurora
+            }
+        )
+
         binding.chipGroupRetention.check(
             when (cfg.historyRetentionDays) {
                 3 -> R.id.chipRet3d
@@ -123,10 +144,18 @@ class SettingsFragment : Fragment() {
     private fun savePreferences() {
         val base = host.settingsRepo.loadConfig()
         val lang = if (binding.chipGroupLang.checkedChipId == R.id.chipLangEn) "en-US" else "zh-CN"
+        val theme = when (binding.chipGroupOrbTheme.checkedChipId) {
+            R.id.chipThemeCyber -> OrbTheme.CYBER
+            R.id.chipThemeSunset -> OrbTheme.SUNSET
+            R.id.chipThemeInk -> OrbTheme.INK
+            else -> OrbTheme.AURORA
+        }
         val updated = base.copy(
             speechLanguage = lang,
             autoSpeak = binding.switchAutoSpeak.isChecked,
-            orbSizeDp = binding.sliderOrbSize.value.toInt()
+            orbSizeDp = binding.sliderOrbSize.value.toInt(),
+            orbTheme = theme,
+            orbIdleOpacityPercent = binding.sliderOrbOpacity.value.toInt()
         )
         host.settingsRepo.saveConfig(updated)
         FloatingOrbService.refreshConfig(requireContext())

@@ -52,6 +52,21 @@ enum class LookupMode(
     }
 }
 
+enum class OrbTheme(
+    val id: String,
+    val displayName: String
+) {
+    AURORA("aurora", "Siri 极光"),
+    CYBER("cyber", "赛博青霓"),
+    SUNSET("sunset", "琥珀暖金"),
+    INK("ink", "极简护眼");
+
+    companion object {
+        fun fromId(id: String?): OrbTheme =
+            entries.firstOrNull { it.id == id } ?: AURORA
+    }
+}
+
 data class AiConfig(
     val provider: AiProvider = AiProvider.DEEPSEEK,
     val apiKey: String = "",
@@ -60,12 +75,13 @@ data class AiConfig(
     val speechLanguage: String = "zh-CN",
     val autoSpeak: Boolean = false,
     val orbSizeDp: Int = 58,
+    val orbTheme: OrbTheme = OrbTheme.AURORA,
+    val orbIdleOpacityPercent: Int = 88,
     val lookupMode: LookupMode = LookupMode.LOCAL_FIRST,
     val showEnglishDef: Boolean = true,
     val mdxFilePath: String = "",
     val mdxTitle: String = "",
     val mdxEntryCount: Long = 0L,
-    /** Auto-cleanup retention window in days. 0 means never auto-delete expired words. */
     val historyRetentionDays: Int = 7,
     val lastCleanupTimestamp: Long = 0L
 )

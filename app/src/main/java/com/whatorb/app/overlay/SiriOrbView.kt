@@ -37,6 +37,15 @@ class SiriOrbView @JvmOverloads constructor(
     defStyleAttr: Int = 0
 ) : View(context, attrs, defStyleAttr) {
 
+    var orbTheme: com.whatorb.app.data.OrbTheme = com.whatorb.app.data.OrbTheme.AURORA
+        set(value) {
+            if (field != value) {
+                field = value
+                if (width > 0 && height > 0) rebuildShaders(width.toFloat(), height.toFloat())
+                invalidate()
+            }
+        }
+
     var orbState: OrbState = OrbState.IDLE
         set(value) {
             if (field != value) {
@@ -146,16 +155,65 @@ class SiriOrbView @JvmOverloads constructor(
         val maxR = min(w, h) / 2f
         if (maxR <= 0f) return
 
+        val (sweepColors, haloInner, haloMid, lobe1Color, lobe2Color) = when (orbTheme) {
+            com.whatorb.app.data.OrbTheme.CYBER -> listOf(
+                intArrayOf(
+                    Color.parseColor("#10B981"),
+                    Color.parseColor("#06B6D4"),
+                    Color.parseColor("#38BDF8"),
+                    Color.parseColor("#2DD4BF"),
+                    Color.parseColor("#10B981")
+                ),
+                Color.argb(215, 16, 185, 129),
+                Color.argb(120, 6, 182, 212),
+                Color.parseColor("#8810B981"),
+                Color.parseColor("#8806B6D4")
+            )
+            com.whatorb.app.data.OrbTheme.SUNSET -> listOf(
+                intArrayOf(
+                    Color.parseColor("#F59E0B"),
+                    Color.parseColor("#F97316"),
+                    Color.parseColor("#EC4899"),
+                    Color.parseColor("#FB7185"),
+                    Color.parseColor("#F59E0B")
+                ),
+                Color.argb(215, 249, 115, 22),
+                Color.argb(120, 236, 72, 153),
+                Color.parseColor("#88F59E0B"),
+                Color.parseColor("#88EC4899")
+            )
+            com.whatorb.app.data.OrbTheme.INK -> listOf(
+                intArrayOf(
+                    Color.parseColor("#94A3B8"),
+                    Color.parseColor("#64748B"),
+                    Color.parseColor("#38BDF8"),
+                    Color.parseColor("#475569"),
+                    Color.parseColor("#94A3B8")
+                ),
+                Color.argb(165, 100, 116, 139),
+                Color.argb(90, 56, 189, 248),
+                Color.parseColor("#6694A3B8"),
+                Color.parseColor("#6638BDF8")
+            )
+            com.whatorb.app.data.OrbTheme.AURORA -> listOf(
+                intArrayOf(
+                    Color.parseColor("#38BDF8"),
+                    Color.parseColor("#6366F1"),
+                    Color.parseColor("#8B5CF6"),
+                    Color.parseColor("#EC4899"),
+                    Color.parseColor("#38BDF8")
+                ),
+                Color.argb(220, 139, 92, 246),
+                Color.argb(120, 56, 189, 248),
+                Color.parseColor("#8838BDF8"),
+                Color.parseColor("#88EC4899")
+            )
+        }
+
         sweepShader = SweepGradient(
             cx,
             cy,
-            intArrayOf(
-                Color.parseColor("#38BDF8"),
-                Color.parseColor("#6366F1"),
-                Color.parseColor("#8B5CF6"),
-                Color.parseColor("#EC4899"),
-                Color.parseColor("#38BDF8")
-            ),
+            sweepColors as IntArray,
             floatArrayOf(0f, 0.25f, 0.55f, 0.8f, 1f)
         )
         plasmaPaint.shader = sweepShader
@@ -165,23 +223,18 @@ class SiriOrbView @JvmOverloads constructor(
             cx,
             cy,
             maxR,
-            intArrayOf(
-                Color.argb(220, 139, 92, 246),
-                Color.argb(120, 56, 189, 248),
-                Color.TRANSPARENT
-            ),
+            intArrayOf(haloInner as Int, haloMid as Int, Color.TRANSPARENT),
             floatArrayOf(0.45f, 0.78f, 1f),
             Shader.TileMode.CLAMP
         )
         haloPaint.shader = haloShader
 
-        // Centered unit lobes translated via Matrix in onDraw (zero per-frame shader allocations)
         val lobeBaseR = maxR * 0.44f
         lobeShader1 = RadialGradient(
             0f,
             0f,
             lobeBaseR,
-            Color.parseColor("#8838BDF8"),
+            lobe1Color as Int,
             Color.TRANSPARENT,
             Shader.TileMode.CLAMP
         )
@@ -191,7 +244,7 @@ class SiriOrbView @JvmOverloads constructor(
             0f,
             0f,
             lobeBaseR,
-            Color.parseColor("#88EC4899"),
+            lobe2Color as Int,
             Color.TRANSPARENT,
             Shader.TileMode.CLAMP
         )

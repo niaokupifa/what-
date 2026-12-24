@@ -174,17 +174,49 @@ class DictionaryManager(private val context: Context) {
         )
     }
 
+    suspend fun suggestPrefix(prefix: String, limit: Int = 5): List<Pair<String, String>> =
+        withContext(Dispatchers.IO) {
+            try {
+                builtIn.suggestPrefix(prefix, limit)
+            } catch (_: Exception) {
+                emptyList()
+            }
+        }
+
     private fun lookupInBuiltIn(config: AiConfig, term: String, startMs: Long): LocalLookupResult? {
         val pair = try {
             builtIn.lookup(term)
         } catch (_: Exception) {
             null
+        }
+        if (pair != null) {
+            val formatted = BuiltInDictionary.formatEntry(pair.first, pair.second, config.showEnglishDef)
+            return LocalLookupResult(
+                headword = pair.first.word,
+                sourceLabel = "内置考研/GRE词库",
+                formattedText = formatted,
+                elapsedMs = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
+            )
+        }
+
+        // v6.0.0: Offline fuzzy spell-correction for typos or minor OCR glitches
+        val fuzzy = try {
+            builtIn.lookupFuzzy(term)
+        } catch (_: Exception) {
+            null
         } ?: return null
 
-        val formatted = BuiltInDictionary.formatEntry(pair.first, pair.second, config.showEnglishDef)
+        val (bestEntry, alternatives) = fuzzy
+        val body = BuiltInDictionary.formatEntry(bestEntry, null, config.showEnglishDef)
+        val altHint = if (alternatives.isNotEmpty()) {
+            "\n\n相近拼写：${alternatives.joinToString(" · ")}"
+        } else {
+            ""
+        }
+        val formatted = "✨ 拼写纠错：$term → ${bestEntry.word}\n$body$altHint"
         return LocalLookupResult(
-            headword = pair.first.word,
-            sourceLabel = "内置考研/GRE词库",
+            headword = bestEntry.word,
+            sourceLabel = "拼写纠错 · 内置词库",
             formattedText = formatted,
             elapsedMs = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
         )

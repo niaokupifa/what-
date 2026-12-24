@@ -305,7 +305,10 @@ class FloatingOrbService : Service() {
     @SuppressLint("ClickableViewAccessibility")
     private fun attachOrbOverlay() {
         val themedContext = ContextThemeWrapper(this, R.style.Theme_WhatOrb)
-        val orb = SiriOrbView(themedContext)
+        val orb = SiriOrbView(themedContext).apply {
+            orbTheme = config.orbTheme
+            alpha = config.orbIdleOpacityPercent / 100f
+        }
         orbSizePx = dpToPx(config.orbSizeDp + 18)
 
         val (screenW, screenH) = getScreenSize()
@@ -351,8 +354,8 @@ class FloatingOrbService : Service() {
                 isLongPressArmed = true
                 orb.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                 orb.orbState = OrbState.GESTURE_ARMED
-                orb.animate().scaleX(1.12f).scaleY(1.12f).setDuration(120).start()
-                showGestureHint("👉 右滑框选识屏 · 👆 上滑闪卡复习")
+                orb.animate().scaleX(1.12f).scaleY(1.12f).alpha(1f).setDuration(120).start()
+                showGestureHint("👉右滑识屏 · 👈左滑剪贴板 · 👇下滑打字 · 👆上滑复习")
             }
         }
 
@@ -367,7 +370,7 @@ class FloatingOrbService : Service() {
                     isLongPressArmed = false
                     slideGestureTriggered = false
                     mainHandler.postDelayed(longPressRunnable, 360L)
-                    orb.animate().scaleX(0.92f).scaleY(0.92f).setDuration(90).start()
+                    orb.animate().scaleX(0.92f).scaleY(0.92f).alpha(1f).setDuration(90).start()
                     true
                 }
 
@@ -376,20 +379,41 @@ class FloatingOrbService : Service() {
                     val dy = (event.rawY - downRawY).toInt()
 
                     if (isLongPressArmed) {
-                        if (!slideGestureTriggered && dx >= slideTriggerPx && abs(dx) >= abs(dy)) {
-                            // Long-press + slide right -> HawkEye screen selection box
-                            slideGestureTriggered = true
-                            hideGestureHint()
-                            orb.orbState = OrbState.IDLE
-                            orb.animate().scaleX(1f).scaleY(1f).setDuration(100).start()
-                            triggerBoxOcrMode()
-                        } else if (!slideGestureTriggered && dy <= -slideTriggerPx && abs(dy) > abs(dx)) {
-                            // Long-press + slide up -> Floating Ebbinghaus micro-review flashcard
-                            slideGestureTriggered = true
-                            hideGestureHint()
-                            orb.orbState = OrbState.IDLE
-                            orb.animate().scaleX(1f).scaleY(1f).setDuration(100).start()
-                            showFloatingMicroReview()
+                        if (!slideGestureTriggered) {
+                            when {
+                                dx >= slideTriggerPx && abs(dx) >= abs(dy) -> {
+                                    // Right -> HawkEye drag-box OCR lookup
+                                    slideGestureTriggered = true
+                                    hideGestureHint()
+                                    orb.orbState = OrbState.IDLE
+                                    orb.animate().scaleX(1f).scaleY(1f).setDuration(100).start()
+                                    triggerBoxOcrMode()
+                                }
+                                dx <= -slideTriggerPx && abs(dx) >= abs(dy) -> {
+                                    // Left -> Instant clipboard word lookup
+                                    slideGestureTriggered = true
+                                    hideGestureHint()
+                                    orb.orbState = OrbState.IDLE
+                                    orb.animate().scaleX(1f).scaleY(1f).setDuration(100).start()
+                                    lookupClipboardWord()
+                                }
+                                dy >= slideTriggerPx && abs(dy) > abs(dx) -> {
+                                    // Down -> Instant floating keyboard typing lookup
+                                    slideGestureTriggered = true
+                                    hideGestureHint()
+                                    orb.orbState = OrbState.IDLE
+                                    orb.animate().scaleX(1f).scaleY(1f).setDuration(100).start()
+                                    openQuickTypingBar()
+                                }
+                                dy <= -slideTriggerPx && abs(dy) > abs(dx) -> {
+                                    // Up -> Floating micro-review flashcard
+                                    slideGestureTriggered = true
+                                    hideGestureHint()
+                                    orb.orbState = OrbState.IDLE
+                                    orb.animate().scaleX(1f).scaleY(1f).setDuration(100).start()
+                                    showFloatingMicroReview()
+                                }
+                            }
                         }
                         return@setOnTouchListener true
                     }
@@ -501,6 +525,33 @@ class FloatingOrbService : Service() {
             }
         }
         gestureHintView = null
+    }
+
+    // --- HyperLookup v6.0.0: Clipboard Lookup & Instant Typing Bar ---
+
+    private fun lookupClipboardWord() {
+        ensureChatBarAttached()
+        hideTextInput()
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val clipText = cm.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString()?.trim().orEmpty()
+        if (clipText.isBlank()) {
+            orbView?.orbState = OrbState.IDLE
+            setStatusDotColor(Color.parseColor("#F59E0B"))
+            tvQuery?.text = "📋 剪贴板为空"
+            answerScroll?.visibility = View.VISIBLE
+            tvAnswer?.text = "在任意软件里复制一个英文单词或句子，再长按悬浮球向左滑动即可秒查！"
+            return
+        }
+        submitQuery(clipText.take(260))
+    }
+
+    private fun openQuickTypingBar() {
+        ensureChatBarAttached()
+        stopListeningInternal()
+        orbView?.orbState = OrbState.IDLE
+        setStatusDotColor(Color.parseColor("#38BDF8"))
+        tvQuery?.text = "⌨️ 输入单词（支持自动拼写纠错）"
+        showTextInput()
     }
 
     // --- NeuroRecall v4.0.0: Floating Micro-Review Flashcard ---
@@ -648,6 +699,8 @@ class FloatingOrbService : Service() {
     private fun updateOrbSizeIfNeeded() {
         val orb = orbView ?: return
         val params = orbParams ?: return
+        orb.orbTheme = config.orbTheme
+        orb.alpha = if (isChatBarVisible) 1f else config.orbIdleOpacityPercent / 100f
         val newSize = dpToPx(config.orbSizeDp + 18)
         if (newSize != orbSizePx) {
             orbSizePx = newSize

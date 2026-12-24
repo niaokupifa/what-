@@ -20,6 +20,8 @@ class SettingsRepository(context: Context) {
         val speechLang = prefs.getString(KEY_SPEECH_LANG, "zh-CN") ?: "zh-CN"
         val autoSpeak = prefs.getBoolean(KEY_AUTO_SPEAK, false)
         val orbSizeDp = prefs.getInt(KEY_ORB_SIZE_DP, 58).coerceIn(46, 76)
+        val orbTheme = OrbTheme.fromId(prefs.getString(KEY_ORB_THEME, OrbTheme.AURORA.id))
+        val orbOpacity = prefs.getInt(KEY_ORB_OPACITY, 88).coerceIn(40, 100)
         val lookupMode = LookupMode.fromId(prefs.getString(KEY_LOOKUP_MODE, LookupMode.LOCAL_FIRST.id))
         val showEnglishDef = prefs.getBoolean(KEY_SHOW_EN_DEF, true)
         val mdxFilePath = prefs.getString(KEY_MDX_PATH, "") ?: ""
@@ -36,6 +38,8 @@ class SettingsRepository(context: Context) {
             speechLanguage = speechLang,
             autoSpeak = autoSpeak,
             orbSizeDp = orbSizeDp,
+            orbTheme = orbTheme,
+            orbIdleOpacityPercent = orbOpacity,
             lookupMode = lookupMode,
             showEnglishDef = showEnglishDef,
             mdxFilePath = mdxFilePath,
@@ -55,6 +59,8 @@ class SettingsRepository(context: Context) {
             .putString(KEY_SPEECH_LANG, config.speechLanguage)
             .putBoolean(KEY_AUTO_SPEAK, config.autoSpeak)
             .putInt(KEY_ORB_SIZE_DP, config.orbSizeDp.coerceIn(46, 76))
+            .putString(KEY_ORB_THEME, config.orbTheme.id)
+            .putInt(KEY_ORB_OPACITY, config.orbIdleOpacityPercent.coerceIn(40, 100))
             .putString(KEY_LOOKUP_MODE, config.lookupMode.id)
             .putBoolean(KEY_SHOW_EN_DEF, config.showEnglishDef)
             .putString(KEY_MDX_PATH, config.mdxFilePath)
@@ -224,6 +230,8 @@ class SettingsRepository(context: Context) {
         private const val KEY_SPEECH_LANG = "speech_lang"
         private const val KEY_AUTO_SPEAK = "auto_speak"
         private const val KEY_ORB_SIZE_DP = "orb_size_dp"
+        private const val KEY_ORB_THEME = "orb_theme"
+        private const val KEY_ORB_OPACITY = "orb_idle_opacity"
         private const val KEY_LOOKUP_MODE = "lookup_mode"
         private const val KEY_SHOW_EN_DEF = "show_en_def"
         private const val KEY_MDX_PATH = "mdx_file_path"
