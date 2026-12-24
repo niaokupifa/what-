@@ -21,15 +21,19 @@ class AiDictionaryClient(
     private val httpClient: OkHttpClient = defaultClient()
 ) {
 
-    fun askStream(config: AiConfig, query: String): Flow<String> = flow {
+    fun askStream(
+        config: AiConfig,
+        query: String,
+        systemPrompt: String = SYSTEM_PROMPT
+    ): Flow<String> = flow {
         val cleanQuery = query.trim()
         require(cleanQuery.isNotEmpty()) { "请输入或说出要查询的单词" }
         require(config.apiKey.isNotBlank()) { "请先在 App 设置中填写 API Key" }
 
         val request = when (config.provider) {
-            AiProvider.GEMINI -> buildGeminiRequest(config, cleanQuery)
+            AiProvider.GEMINI -> buildGeminiRequest(config, cleanQuery, systemPrompt)
             AiProvider.DEEPSEEK, AiProvider.OPENAI, AiProvider.CUSTOM ->
-                buildOpenAiRequest(config, cleanQuery)
+                buildOpenAiRequest(config, cleanQuery, systemPrompt)
         }
 
         val call = httpClient.newCall(request)
@@ -100,19 +104,26 @@ class AiDictionaryClient(
         }
     }.flowOn(Dispatchers.IO)
 
-    internal fun buildOpenAiRequest(config: AiConfig, query: String): Request {
+    fun askSentenceBreakdownStream(config: AiConfig, sentence: String): Flow<String> =
+        askStream(config, sentence, SENTENCE_SYSTEM_PROMPT)
+
+    internal fun buildOpenAiRequest(
+        config: AiConfig,
+        query: String,
+        systemPrompt: String = SYSTEM_PROMPT
+    ): Request {
         val url = resolveOpenAiUrl(config.baseUrl)
         val payload = JSONObject().apply {
             put("model", config.model.ifBlank { config.provider.defaultModel })
             put("stream", true)
             put("temperature", 0.3)
-            put("max_tokens", 280)
+            put("max_tokens", 360)
             put(
                 "messages",
                 JSONArray().apply {
                     put(JSONObject().apply {
                         put("role", "system")
-                        put("content", SYSTEM_PROMPT)
+                        put("content", systemPrompt)
                     })
                     put(JSONObject().apply {
                         put("role", "user")
@@ -130,7 +141,11 @@ class AiDictionaryClient(
             .build()
     }
 
-    internal fun buildGeminiRequest(config: AiConfig, query: String): Request {
+    internal fun buildGeminiRequest(
+        config: AiConfig,
+        query: String,
+        systemPrompt: String = SYSTEM_PROMPT
+    ): Request {
         val base = config.baseUrl.trim().trimEnd('/')
             .ifBlank { AiProvider.GEMINI.defaultBaseUrl }
         val model = config.model.trim().ifBlank { AiProvider.GEMINI.defaultModel }
@@ -142,7 +157,7 @@ class AiDictionaryClient(
                 JSONObject().apply {
                     put(
                         "parts",
-                        JSONArray().put(JSONObject().put("text", SYSTEM_PROMPT))
+                        JSONArray().put(JSONObject().put("text", systemPrompt))
                     )
                 }
             )
@@ -186,6 +201,13 @@ class AiDictionaryClient(
 例句：1 句简短实用例句（附简短中文翻译）
 3. 若用户问近义词辨析或其他语言问题，用 2-4 行精炼回答。
 4. 保持纯文本排版干净，不使用 ### 标题或 Markdown 表格。"""
+
+        const val SENTENCE_SYSTEM_PROMPT = """你是考研/学术论文长难句拆解专家，回答显示在手机悬浮条中，必须紧凑清晰、不使用 ### 符号：
+严格按以下结构输出：
+【精准译文】自然流畅的中文翻译
+【句子主干】提炼主语 + 谓语 + 宾语（附简译）
+【结构拆解】1-3 条关键从句/修饰成分说明
+【关键词义】挑出 2-3 个语境高频词给精准中文义"""
 
         fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)

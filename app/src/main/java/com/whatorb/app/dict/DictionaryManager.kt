@@ -119,6 +119,11 @@ class DictionaryManager(private val context: Context) {
         }
     }
 
+    suspend fun analyzeSentenceOffline(text: String): com.whatorb.app.lens.SentenceXRayReport =
+        withContext(Dispatchers.IO) {
+            com.whatorb.app.lens.SentenceXRayAnalyzer.analyzeOffline(text, builtIn)
+        }
+
     /**
      * Performs a local lookup according to the user's selected LookupMode.
      * Returns null when the query should be handled by AI (e.g. AI_ONLY mode, sentence question, or miss).

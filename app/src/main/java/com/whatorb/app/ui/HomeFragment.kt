@@ -170,6 +170,18 @@ class HomeFragment : Fragment() {
         binding.tvQuickResult.text = ""
 
         quickSearchJob = viewLifecycleOwner.lifecycleScope.launch {
+            if (cfg.lookupMode != LookupMode.AI_ONLY &&
+                com.whatorb.app.lens.SentenceXRayAnalyzer.isSentence(query)
+            ) {
+                val report = host.dictionaryManager.analyzeSentenceOffline(query)
+                val formatted = com.whatorb.app.lens.SentenceXRayAnalyzer.formatReport(report)
+                binding.tvQuickSource.text = "🔬 离线长难句 X-Ray · ${report.elapsedMs}ms"
+                binding.tvQuickResult.text = formatted
+                host.settingsRepo.addHistoryItem(query.take(64), formatted)
+                refreshDashboard()
+                return@launch
+            }
+
             if (cfg.lookupMode != LookupMode.AI_ONLY) {
                 val localHit = host.dictionaryManager.lookupLocal(cfg, query)
                 if (localHit != null) {

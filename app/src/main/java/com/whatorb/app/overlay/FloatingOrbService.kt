@@ -1042,7 +1042,33 @@ class FloatingOrbService : Service() {
         btnAskAi?.visibility = View.GONE
 
         if (config.lookupMode == LookupMode.AI_ONLY) {
-            streamFromAi(query)
+            streamFromAi(query, isSentence = com.whatorb.app.lens.SentenceXRayAnalyzer.isSentence(query))
+            return
+        }
+
+        // v3.0.0: Automatic Sentence X-Ray mode for boxed or spoken/typed multi-word English sentences!
+        if (com.whatorb.app.lens.SentenceXRayAnalyzer.isSentence(query)) {
+            orbView?.orbState = OrbState.THINKING
+            setStatusDotColor(Color.parseColor("#38BDF8"))
+            tvAnswer?.text = "🔬 正在离线扫描考研/GRE 难词与句法结构…"
+
+            activeQueryJob = serviceScope.launch {
+                val report = dictionaryManager.analyzeSentenceOffline(query)
+                val formatted = com.whatorb.app.lens.SentenceXRayAnalyzer.formatReport(report)
+                orbView?.orbState = OrbState.ANSWERING
+                setStatusDotColor(Color.parseColor("#22C55E"))
+                tvSourceBadge?.visibility = View.VISIBLE
+                val prefix = if (ocrOrigin) "📷 框选长难句 X-Ray · " else "🔬 离线长难句 X-Ray · "
+                tvSourceBadge?.text = "$prefix${report.elapsedMs}ms"
+
+                currentAnswerText = formatted
+                currentSpeakTarget = query
+                tvAnswer?.text = formatted
+                answerScroll?.post { answerScroll?.scrollTo(0, 0) }
+                answerActionsRow?.visibility = View.VISIBLE
+                btnAskAi?.visibility = View.VISIBLE
+                settingsRepo.addHistoryItem(query.take(64), formatted)
+            }
             return
         }
 
@@ -1113,7 +1139,7 @@ class FloatingOrbService : Service() {
         }
     }
 
-    private fun streamFromAi(query: String) {
+    private fun streamFromAi(query: String, isSentence: Boolean = com.whatorb.app.lens.SentenceXRayAnalyzer.isSentence(query)) {
         config = settingsRepo.loadConfig()
         activeQueryJob?.cancel()
 
@@ -1122,7 +1148,8 @@ class FloatingOrbService : Service() {
         setStatusDotColor(Color.parseColor("#8B5CF6"))
         orbView?.orbState = OrbState.THINKING
         tvSourceBadge?.visibility = View.VISIBLE
-        tvSourceBadge?.text = "✨ AI · ${config.provider.displayName} (${config.model})"
+        val modeTag = if (isSentence) "AI 长难句拆解" else "AI"
+        tvSourceBadge?.text = "✨ $modeTag · ${config.provider.displayName} (${config.model})"
         answerScroll?.visibility = View.VISIBLE
         tvAnswer?.text = getString(R.string.status_thinking)
         answerActionsRow?.visibility = View.GONE
@@ -1138,7 +1165,12 @@ class FloatingOrbService : Service() {
         activeQueryJob = serviceScope.launch {
             val buffer = StringBuilder()
             try {
-                aiClient.askStream(config, query).collect { chunk ->
+                val flow = if (isSentence) {
+                    aiClient.askSentenceBreakdownStream(config, query)
+                } else {
+                    aiClient.askStream(config, query)
+                }
+                flow.collect { chunk ->
                     if (buffer.isEmpty()) {
                         orbView?.orbState = OrbState.ANSWERING
                         setStatusDotColor(Color.parseColor("#22C55E"))
