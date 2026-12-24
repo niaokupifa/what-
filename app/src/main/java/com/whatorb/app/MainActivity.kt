@@ -23,8 +23,10 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.whatorb.app.ai.AiDictionaryClient
 import com.whatorb.app.data.AiConfig
 import com.whatorb.app.data.AiProvider
+import com.whatorb.app.data.LookupMode
 import com.whatorb.app.data.SettingsRepository
 import com.whatorb.app.databinding.ActivityMainBinding
+import com.whatorb.app.dict.DictionaryManager
 import com.whatorb.app.overlay.FloatingOrbService
 import com.whatorb.app.overlay.OrbState
 import kotlinx.coroutines.Job
@@ -37,11 +39,14 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
     private lateinit var settingsRepo: SettingsRepository
+    private lateinit var dictionaryManager: DictionaryManager
     private val aiClient = AiDictionaryClient()
 
     private var selectedProvider: AiProvider = AiProvider.DEEPSEEK
+    private var selectedLookupMode: LookupMode = LookupMode.LOCAL_FIRST
     private var testJob: Job? = null
     private var suppressProviderAutoFill = false
+    private var suppressModeSave = false
 
     private val micPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -52,7 +57,14 @@ class MainActivity : AppCompatActivity() {
     private val notifPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) {
-        // Notification permission is optional but helps foreground notification visibility
+    }
+
+    private val mdxPickerLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            handleMdxImport(uri)
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -61,13 +73,20 @@ class MainActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         settingsRepo = SettingsRepository(this)
+        dictionaryManager = DictionaryManager(this)
 
         setupOrbPreview()
         setupPermissionButtons()
+        setupDictionaryControls()
         setupConfigControls()
         setupHistoryControls()
         loadConfigIntoUi()
         observeOrbServiceState()
+
+        // Warm up built-in offline SQLite DB on app open so first lookup is instant
+        lifecycleScope.launch {
+            dictionaryManager.warmUp(settingsRepo.loadConfig())
+        }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
@@ -81,6 +100,11 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         updatePermissionUI()
         renderHistory()
+    }
+
+    override fun onDestroy() {
+        dictionaryManager.close()
+        super.onDestroy()
     }
 
     private fun setupOrbPreview() {
@@ -123,6 +147,118 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun setupDictionaryControls() {
+        binding.chipGroupLookupMode.setOnCheckedStateChangeListener { _, checkedIds ->
+            val id = checkedIds.firstOrNull() ?: return@setOnCheckedStateChangeListener
+            selectedLookupMode = when (id) {
+                R.id.chipModeBuiltinOnly -> LookupMode.BUILTIN_ONLY
+                R.id.chipModeMdxOnly -> LookupMode.MDX_ONLY
+                R.id.chipModeAiOnly -> LookupMode.AI_ONLY
+                else -> LookupMode.LOCAL_FIRST
+            }
+            updateLookupModeDesc()
+            if (!suppressModeSave) {
+                saveConfigFromUi(silent = true)
+            }
+        }
+
+        binding.switchShowEnDef.setOnCheckedChangeListener { _, _ ->
+            if (!suppressModeSave) {
+                saveConfigFromUi(silent = true)
+            }
+        }
+
+        binding.btnTestOffline.setOnClickListener {
+            val cfg = buildConfigFromUi().copy(lookupMode = LookupMode.BUILTIN_ONLY)
+            binding.tvOfflineTestResult.visibility = View.VISIBLE
+            binding.tvOfflineTestResult.text = "正在本地秒查 ubiquitous…"
+            lifecycleScope.launch {
+                val res = dictionaryManager.lookupLocal(cfg, "ubiquitous")
+                if (res != null) {
+                    binding.tvOfflineTestResult.text =
+                        "⚡ ${res.sourceLabel}（耗时 ${res.elapsedMs}ms）：\n${res.formattedText}"
+                } else {
+                    binding.tvOfflineTestResult.text = "离线词库加载失败，请重试"
+                }
+            }
+        }
+
+        binding.btnImportMdx.setOnClickListener {
+            try {
+                mdxPickerLauncher.launch(arrayOf("*/*"))
+            } catch (_: Exception) {
+                Toast.makeText(this, "无法打开文件选择器", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        binding.btnRemoveMdx.setOnClickListener {
+            val cur = settingsRepo.loadConfig()
+            dictionaryManager.removeImportedMdx(cur.mdxFilePath)
+            settingsRepo.clearMdxInfo()
+            FloatingOrbService.refreshConfig(this)
+            updateMdxStatusUi(settingsRepo.loadConfig())
+            Toast.makeText(this, "已移除自定义 MDX 词典", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun handleMdxImport(uri: Uri) {
+        binding.btnImportMdx.isEnabled = false
+        binding.tvMdxStatus.text = "正在导入并解析 MDX 词典索引，请稍候…"
+        binding.tvMdxStatus.setTextColor(getColor(R.color.accent_cyan))
+
+        lifecycleScope.launch {
+            try {
+                val (path, title, entryCount) = dictionaryManager.importMdxFromUri(uri)
+                settingsRepo.saveMdxInfo(path, title, entryCount)
+                FloatingOrbService.refreshConfig(this@MainActivity)
+                updateMdxStatusUi(settingsRepo.loadConfig())
+                Toast.makeText(
+                    this@MainActivity,
+                    "导入成功：$title（$entryCount 词条）",
+                    Toast.LENGTH_LONG
+                ).show()
+            } catch (e: Exception) {
+                updateMdxStatusUi(settingsRepo.loadConfig())
+                Toast.makeText(
+                    this@MainActivity,
+                    "导入失败：${e.message ?: "文件格式不受支持"}",
+                    Toast.LENGTH_LONG
+                ).show()
+            } finally {
+                binding.btnImportMdx.isEnabled = true
+            }
+        }
+    }
+
+    private fun updateLookupModeDesc() {
+        binding.tvLookupModeDesc.text = when (selectedLookupMode) {
+            LookupMode.LOCAL_FIRST ->
+                "当前：优先查导入的 MDX → 内置 8.1 万考研/GRE 词库（毫秒秒出），未命中或复杂句子自动走 AI"
+            LookupMode.BUILTIN_ONLY ->
+                "当前：纯离线查内置 8.1 万考研/GRE/雅思/托福/牛津核心词库，零流量零等待"
+            LookupMode.MDX_ONLY ->
+                "当前：纯离线查你导入的 MDX 词典（如牛津高阶），在对话条仍可一键点 AI 详解"
+            LookupMode.AI_ONLY ->
+                "当前：跳过本地词典，每次直接流式调用 DeepSeek / Gemini / OpenAI 解答"
+        }
+    }
+
+    private fun updateMdxStatusUi(cfg: AiConfig) {
+        if (cfg.mdxFilePath.isNotBlank()) {
+            val title = cfg.mdxTitle.ifBlank { "已导入词典" }
+            val countText = if (cfg.mdxEntryCount > 0) " · ${cfg.mdxEntryCount} 词条" else ""
+            binding.tvMdxStatus.text = "已导入：$title$countText（离线秒查已就绪）"
+            binding.tvMdxStatus.setTextColor(getColor(R.color.status_ok))
+            binding.btnImportMdx.text = "更换 .mdx 词典"
+            binding.btnRemoveMdx.visibility = View.VISIBLE
+        } else {
+            binding.tvMdxStatus.text = "未导入 · 支持导入牛津高阶（OALD）、朗文、柯林斯等标准 .mdx 词典文件，离线毫秒直查"
+            binding.tvMdxStatus.setTextColor(getColor(R.color.text_secondary))
+            binding.btnImportMdx.text = "导入 .mdx 词典"
+            binding.btnRemoveMdx.visibility = View.GONE
+        }
+    }
+
     private fun setupConfigControls() {
         binding.chipGroupProvider.setOnCheckedStateChangeListener { _, checkedIds ->
             val checkedId = checkedIds.firstOrNull() ?: return@setOnCheckedStateChangeListener
@@ -157,7 +293,7 @@ class MainActivity : AppCompatActivity() {
             if (cfg.apiKey.isBlank()) {
                 binding.tvTestResult.visibility = View.VISIBLE
                 binding.tvTestResult.setTextColor(getColor(R.color.status_warn))
-                binding.tvTestResult.text = "请先填写 API Key 再测试连接"
+                binding.tvTestResult.text = "请先填写 API Key 再测试连接（若只用离线词典可不填）"
                 return@setOnClickListener
             }
 
@@ -195,6 +331,21 @@ class MainActivity : AppCompatActivity() {
 
     private fun loadConfigIntoUi() {
         val cfg = settingsRepo.loadConfig()
+
+        suppressModeSave = true
+        selectedLookupMode = cfg.lookupMode
+        val modeChipId = when (cfg.lookupMode) {
+            LookupMode.LOCAL_FIRST -> R.id.chipModeLocalFirst
+            LookupMode.BUILTIN_ONLY -> R.id.chipModeBuiltinOnly
+            LookupMode.MDX_ONLY -> R.id.chipModeMdxOnly
+            LookupMode.AI_ONLY -> R.id.chipModeAiOnly
+        }
+        binding.chipGroupLookupMode.check(modeChipId)
+        binding.switchShowEnDef.isChecked = cfg.showEnglishDef
+        suppressModeSave = false
+        updateLookupModeDesc()
+        updateMdxStatusUi(cfg)
+
         suppressProviderAutoFill = true
         selectedProvider = cfg.provider
         val chipId = when (cfg.provider) {
@@ -223,6 +374,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun buildConfigFromUi(): AiConfig {
+        val currentStored = settingsRepo.loadConfig()
         val speechLang = if (binding.chipGroupLang.checkedChipId == R.id.chipLangEn) {
             "en-US"
         } else {
@@ -239,7 +391,12 @@ class MainActivity : AppCompatActivity() {
                 ?: selectedProvider.defaultModel,
             speechLanguage = speechLang,
             autoSpeak = binding.switchAutoSpeak.isChecked,
-            orbSizeDp = binding.sliderOrbSize.value.toInt()
+            orbSizeDp = binding.sliderOrbSize.value.toInt(),
+            lookupMode = selectedLookupMode,
+            showEnglishDef = binding.switchShowEnDef.isChecked,
+            mdxFilePath = currentStored.mdxFilePath,
+            mdxTitle = currentStored.mdxTitle,
+            mdxEntryCount = currentStored.mdxEntryCount
         )
     }
 

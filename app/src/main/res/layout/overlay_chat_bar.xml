@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/chatBarRoot"
-    android:layout_width="256dp"
+    android:layout_width="272dp"
     android:layout_height="wrap_content"
     android:background="@drawable/bg_chat_bar"
     android:elevation="12dp"
@@ -71,12 +71,22 @@
             android:src="@drawable/ic_close" />
     </LinearLayout>
 
-    <!-- Scrollable AI Answer Area -->
+    <!-- Compact source tag (e.g. "⚡ 内置考研/GRE词库 · 2ms" or "⚡ MDX · 牛津高阶") -->
+    <TextView
+        android:id="@+id/tvSourceBadge"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:textColor="@color/text_muted"
+        android:textSize="10.5sp"
+        android:visibility="gone" />
+
+    <!-- Scrollable Dictionary / AI Answer Area -->
     <com.whatorb.app.overlay.MaxHeightScrollView
         android:id="@+id/answerScroll"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
+        android:layout_marginTop="5dp"
         android:fadeScrollbars="true"
         android:fillViewport="false"
         android:visibility="gone">
@@ -91,20 +101,41 @@
             android:textSize="13.5sp" />
     </com.whatorb.app.overlay.MaxHeightScrollView>
 
-    <!-- Utility actions when an answer is displayed (Speak / Copy) -->
+    <!-- Utility actions when an answer is displayed (AI Deep-Explain / Speak / Copy) -->
     <LinearLayout
         android:id="@+id/answerActionsRow"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
+        android:layout_marginTop="7dp"
         android:gravity="end|center_vertical"
         android:orientation="horizontal"
         android:visibility="gone">
 
         <LinearLayout
+            android:id="@+id/btnAskAi"
+            android:layout_width="wrap_content"
+            android:layout_height="26dp"
+            android:background="@drawable/bg_overlay_input"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="9dp"
+            android:paddingEnd="9dp"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="✨ AI详解"
+                android:textColor="@color/accent_cyan"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
             android:id="@+id/btnSpeak"
             android:layout_width="wrap_content"
             android:layout_height="26dp"
+            android:layout_marginStart="6dp"
             android:background="@drawable/bg_overlay_input"
             android:gravity="center_vertical"
             android:orientation="horizontal"
@@ -121,7 +152,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="4dp"
-                android:text="朗读"
+                android:text="发音"
                 android:textColor="@color/text_secondary"
                 android:textSize="11sp" />
         </LinearLayout>

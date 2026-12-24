@@ -75,7 +75,7 @@
             android:layout_marginTop="10dp"
             android:paddingStart="4dp"
             android:paddingEnd="4dp"
-            android:text="用法：任意拖动悬浮球到屏幕任何位置 · 单击像 Siri 一样说话查词 · 点右侧键盘图标可打字 · 长按悬浮球回到设置"
+            android:text="用法：任意拖动悬浮球到屏幕任何位置 · 单击语音查词（内置 8.1 万考研/GRE 词库开箱秒查，也可导入牛津 .mdx）· 长按悬浮球回到设置"
             android:textColor="@color/text_muted"
             android:textSize="12sp" />
 
@@ -181,6 +181,199 @@
             </LinearLayout>
         </LinearLayout>
 
+        <!-- Offline Dictionary & Lookup Mode Selector Card -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:background="@drawable/bg_card"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="离线词典与查词模式（可自选）"
+                android:textColor="@color/text_primary"
+                android:textSize="15.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvLookupModeDesc"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="当前：优先查本地 MDX / 内置考研词库（毫秒秒出），未命中或长句子自动走 AI"
+                android:textColor="@color/text_secondary"
+                android:textSize="12sp" />
+
+            <com.google.android.material.chip.ChipGroup
+                android:id="@+id/chipGroupLookupMode"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                app:selectionRequired="true"
+                app:singleSelection="true">
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/chipModeLocalFirst"
+                    style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:checked="true"
+                    android:text="本地秒查+AI" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/chipModeBuiltinOnly"
+                    style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="仅内置词库" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/chipModeMdxOnly"
+                    style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="仅MDX词典" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/chipModeAiOnly"
+                    style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="纯AI大模型" />
+            </com.google.android.material.chip.ChipGroup>
+
+            <!-- Built-in Graduate Dictionary Status -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_overlay_input"
+                android:orientation="vertical"
+                android:padding="12dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="1. 内置研究生/考研权威离线词库"
+                    android:textColor="@color/accent_cyan"
+                    android:textSize="13.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="3dp"
+                    android:text="已内置 81,104 词条（完整覆盖考研、GRE、雅思、托福、六级、牛津3000核心词与柯林斯星级词，免联网免 Key 秒查）"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="12sp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="显示权威英英释义（WordNet）"
+                        android:textColor="@color/text_primary"
+                        android:textSize="13sp" />
+
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/switchShowEnDef"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:checked="true" />
+                </LinearLayout>
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnTestOffline"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:layout_marginTop="4dp"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:text="离线秒查试一下（ubiquitous）"
+                    android:textSize="12sp"
+                    app:cornerRadius="16dp" />
+
+                <TextView
+                    android:id="@+id/tvOfflineTestResult"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:lineSpacingExtra="2dp"
+                    android:textColor="@color/text_primary"
+                    android:textSize="12.5sp"
+                    android:visibility="gone" />
+            </LinearLayout>
+
+            <!-- Custom MDict (.mdx) Import Section -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_overlay_input"
+                android:orientation="vertical"
+                android:padding="12dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="2. 自定义导入 MDict (.mdx) 词典"
+                    android:textColor="@color/accent_pink"
+                    android:textSize="13.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvMdxStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="3dp"
+                    android:text="未导入 · 支持导入牛津高阶（OALD）、朗文、柯林斯等标准 .mdx 词典文件，离线毫秒直查"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="12sp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnImportMdx"
+                        style="@style/Widget.Material3.Button.TonalButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="36dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:text="导入 .mdx 词典"
+                        android:textSize="12.5sp"
+                        app:cornerRadius="16dp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnRemoveMdx"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="36dp"
+                        android:layout_marginStart="8dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:text="移除"
+                        android:textSize="12.5sp"
+                        android:visibility="gone"
+                        app:cornerRadius="16dp" />
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+
         <!-- AI Model Configuration Card -->
         <LinearLayout
             android:layout_width="match_parent"
@@ -193,7 +386,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="AI 大模型配置"
+                android:text="AI 大模型配置（可选 · 深度详解与长句兜底）"
                 android:textColor="@color/text_primary"
                 android:textSize="15.5sp"
                 android:textStyle="bold" />
@@ -333,7 +526,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="查词后自动朗读释义"
+                    android:text="查词后自动发音"
                     android:textColor="@color/text_secondary"
                     android:textSize="13.5sp" />
 
@@ -392,7 +585,7 @@
                     android:layout_height="44dp"
                     android:layout_marginStart="10dp"
                     android:layout_weight="1"
-                    android:text="测试连接"
+                    android:text="测试 AI 连接"
                     app:cornerRadius="14dp" />
             </LinearLayout>
 

@@ -20,6 +20,11 @@ class SettingsRepository(context: Context) {
         val speechLang = prefs.getString(KEY_SPEECH_LANG, "zh-CN") ?: "zh-CN"
         val autoSpeak = prefs.getBoolean(KEY_AUTO_SPEAK, false)
         val orbSizeDp = prefs.getInt(KEY_ORB_SIZE_DP, 58).coerceIn(46, 76)
+        val lookupMode = LookupMode.fromId(prefs.getString(KEY_LOOKUP_MODE, LookupMode.LOCAL_FIRST.id))
+        val showEnglishDef = prefs.getBoolean(KEY_SHOW_EN_DEF, true)
+        val mdxFilePath = prefs.getString(KEY_MDX_PATH, "") ?: ""
+        val mdxTitle = prefs.getString(KEY_MDX_TITLE, "") ?: ""
+        val mdxEntryCount = prefs.getLong(KEY_MDX_COUNT, 0L)
 
         return AiConfig(
             provider = provider,
@@ -28,7 +33,12 @@ class SettingsRepository(context: Context) {
             model = model,
             speechLanguage = speechLang,
             autoSpeak = autoSpeak,
-            orbSizeDp = orbSizeDp
+            orbSizeDp = orbSizeDp,
+            lookupMode = lookupMode,
+            showEnglishDef = showEnglishDef,
+            mdxFilePath = mdxFilePath,
+            mdxTitle = mdxTitle,
+            mdxEntryCount = mdxEntryCount
         )
     }
 
@@ -41,6 +51,27 @@ class SettingsRepository(context: Context) {
             .putString(KEY_SPEECH_LANG, config.speechLanguage)
             .putBoolean(KEY_AUTO_SPEAK, config.autoSpeak)
             .putInt(KEY_ORB_SIZE_DP, config.orbSizeDp.coerceIn(46, 76))
+            .putString(KEY_LOOKUP_MODE, config.lookupMode.id)
+            .putBoolean(KEY_SHOW_EN_DEF, config.showEnglishDef)
+            .putString(KEY_MDX_PATH, config.mdxFilePath)
+            .putString(KEY_MDX_TITLE, config.mdxTitle)
+            .putLong(KEY_MDX_COUNT, config.mdxEntryCount)
+            .apply()
+    }
+
+    fun saveMdxInfo(filePath: String, title: String, entryCount: Long) {
+        prefs.edit()
+            .putString(KEY_MDX_PATH, filePath)
+            .putString(KEY_MDX_TITLE, title)
+            .putLong(KEY_MDX_COUNT, entryCount)
+            .apply()
+    }
+
+    fun clearMdxInfo() {
+        prefs.edit()
+            .remove(KEY_MDX_PATH)
+            .remove(KEY_MDX_TITLE)
+            .remove(KEY_MDX_COUNT)
             .apply()
     }
 
@@ -116,6 +147,11 @@ class SettingsRepository(context: Context) {
         private const val KEY_SPEECH_LANG = "speech_lang"
         private const val KEY_AUTO_SPEAK = "auto_speak"
         private const val KEY_ORB_SIZE_DP = "orb_size_dp"
+        private const val KEY_LOOKUP_MODE = "lookup_mode"
+        private const val KEY_SHOW_EN_DEF = "show_en_def"
+        private const val KEY_MDX_PATH = "mdx_file_path"
+        private const val KEY_MDX_TITLE = "mdx_title"
+        private const val KEY_MDX_COUNT = "mdx_entry_count"
         private const val KEY_ORB_X = "orb_x"
         private const val KEY_ORB_Y = "orb_y"
         private const val KEY_HISTORY = "word_history"

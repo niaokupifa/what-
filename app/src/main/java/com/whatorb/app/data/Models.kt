@@ -37,6 +37,21 @@ enum class AiProvider(
     }
 }
 
+enum class LookupMode(
+    val id: String,
+    val displayName: String
+) {
+    LOCAL_FIRST("local_first", "本地秒查+AI"),
+    BUILTIN_ONLY("builtin_only", "仅内置词库"),
+    MDX_ONLY("mdx_only", "仅MDX词典"),
+    AI_ONLY("ai_only", "纯AI大模型");
+
+    companion object {
+        fun fromId(id: String?): LookupMode =
+            entries.firstOrNull { it.id == id } ?: LOCAL_FIRST
+    }
+}
+
 data class AiConfig(
     val provider: AiProvider = AiProvider.DEEPSEEK,
     val apiKey: String = "",
@@ -44,7 +59,12 @@ data class AiConfig(
     val model: String = AiProvider.DEEPSEEK.defaultModel,
     val speechLanguage: String = "zh-CN",
     val autoSpeak: Boolean = false,
-    val orbSizeDp: Int = 58
+    val orbSizeDp: Int = 58,
+    val lookupMode: LookupMode = LookupMode.LOCAL_FIRST,
+    val showEnglishDef: Boolean = true,
+    val mdxFilePath: String = "",
+    val mdxTitle: String = "",
+    val mdxEntryCount: Long = 0L
 )
 
 data class WordHistoryItem(

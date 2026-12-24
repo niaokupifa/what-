@@ -48,7 +48,9 @@ import com.whatorb.app.MainActivity
 import com.whatorb.app.R
 import com.whatorb.app.ai.AiDictionaryClient
 import com.whatorb.app.data.AiConfig
+import com.whatorb.app.data.LookupMode
 import com.whatorb.app.data.SettingsRepository
+import com.whatorb.app.dict.DictionaryManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -65,6 +67,7 @@ class FloatingOrbService : Service() {
 
     private lateinit var windowManager: WindowManager
     private lateinit var settingsRepo: SettingsRepository
+    private lateinit var dictionaryManager: DictionaryManager
     private val aiClient = AiDictionaryClient()
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -86,9 +89,11 @@ class FloatingOrbService : Service() {
     // Chat bar subviews
     private var statusDot: View? = null
     private var tvQuery: TextView? = null
+    private var tvSourceBadge: TextView? = null
     private var answerScroll: MaxHeightScrollView? = null
     private var tvAnswer: TextView? = null
     private var answerActionsRow: View? = null
+    private var btnAskAi: View? = null
     private var tvCopyLabel: TextView? = null
     private var inputRow: View? = null
     private var etWordInput: EditText? = null
@@ -97,6 +102,8 @@ class FloatingOrbService : Service() {
     private var speechRecognizer: SpeechRecognizer? = null
     private var isListening = false
     private var latestPartialText = ""
+    private var currentQueryText = ""
+    private var currentSpeakTarget = ""
     private var currentAnswerText = ""
     private var activeQueryJob: Job? = null
 
@@ -109,10 +116,16 @@ class FloatingOrbService : Service() {
         super.onCreate()
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         settingsRepo = SettingsRepository(this)
+        dictionaryManager = DictionaryManager(this)
         config = settingsRepo.loadConfig()
 
         startAsForeground()
         initTts()
+
+        // Pre-warm offline SQLite + imported MDX index in background for instant <2ms lookups
+        serviceScope.launch {
+            dictionaryManager.warmUp(config)
+        }
 
         if (!Settings.canDrawOverlays(this)) {
             Toast.makeText(this, "请先授予悬浮窗权限", Toast.LENGTH_SHORT).show()
@@ -133,6 +146,9 @@ class FloatingOrbService : Service() {
             ACTION_REFRESH_CONFIG -> {
                 config = settingsRepo.loadConfig()
                 updateOrbSizeIfNeeded()
+                serviceScope.launch {
+                    dictionaryManager.warmUp(config)
+                }
             }
             ACTION_TRIGGER_VOICE -> {
                 onOrbTapped()
@@ -158,6 +174,7 @@ class FloatingOrbService : Service() {
         }
         tts = null
 
+        dictionaryManager.close()
         detachChatBar()
         detachOrbOverlay()
         serviceScope.cancel()
@@ -226,7 +243,7 @@ class FloatingOrbService : Service() {
     private fun attachOrbOverlay() {
         val themedContext = ContextThemeWrapper(this, R.style.Theme_WhatOrb)
         val orb = SiriOrbView(themedContext)
-        orbSizePx = dpToPx(config.orbSizeDp + 18) // Extra room around orb for Siri halo & ripples
+        orbSizePx = dpToPx(config.orbSizeDp + 18)
 
         val (screenW, screenH) = getScreenSize()
         val defaultX = dpToPx(16)
@@ -366,7 +383,6 @@ class FloatingOrbService : Service() {
     private fun onOrbTapped() {
         config = settingsRepo.loadConfig()
         if (isListening) {
-            // Second tap while listening: finish capture or submit partial speech
             val captured = latestPartialText.trim()
             stopListeningInternal()
             if (captured.isNotEmpty()) {
@@ -379,7 +395,6 @@ class FloatingOrbService : Service() {
             return
         }
 
-        // Open chat bar on the right of the orb & start Siri-like voice listening
         ensureChatBarAttached()
         hideTextInput()
         startVoiceListening()
@@ -396,9 +411,11 @@ class FloatingOrbService : Service() {
 
         statusDot = view.findViewById(R.id.statusDot)
         tvQuery = view.findViewById(R.id.tvQuery)
+        tvSourceBadge = view.findViewById(R.id.tvSourceBadge)
         answerScroll = view.findViewById(R.id.answerScroll)
         tvAnswer = view.findViewById(R.id.tvAnswer)
         answerActionsRow = view.findViewById(R.id.answerActionsRow)
+        btnAskAi = view.findViewById(R.id.btnAskAi)
         tvCopyLabel = view.findViewById(R.id.tvCopyLabel)
         inputRow = view.findViewById(R.id.inputRow)
         etWordInput = view.findViewById(R.id.etWordInput)
@@ -442,8 +459,16 @@ class FloatingOrbService : Service() {
             }
         }
 
+        btnAskAi?.setOnClickListener {
+            val q = currentQueryText.trim()
+            if (q.isNotEmpty()) {
+                streamFromAi(q)
+            }
+        }
+
         btnSpeak.setOnClickListener {
-            speakText(currentAnswerText)
+            val toSpeak = currentSpeakTarget.ifBlank { currentAnswerText }
+            speakText(toSpeak)
         }
 
         btnCopy.setOnClickListener {
@@ -476,7 +501,6 @@ class FloatingOrbService : Service() {
 
         windowManager.addView(view, params)
 
-        // Smooth pop-out animation emerging from the orb side
         view.alpha = 0f
         view.scaleX = 0.86f
         view.scaleY = 0.92f
@@ -505,9 +529,9 @@ class FloatingOrbService : Service() {
             screenHeight = screenH,
             gapPx = dpToPx(6),
             edgeMarginPx = dpToPx(10),
-            preferredBarWidthPx = dpToPx(264),
+            preferredBarWidthPx = dpToPx(272),
             minBarWidthPx = dpToPx(196),
-            estimatedBarHeightPx = dpToPx(210),
+            estimatedBarHeightPx = dpToPx(220),
             topSafeMargin = dpToPx(36),
             bottomSafeMargin = dpToPx(64)
         )
@@ -545,9 +569,11 @@ class FloatingOrbService : Service() {
         chatBarParams = null
         statusDot = null
         tvQuery = null
+        tvSourceBadge = null
         answerScroll = null
         tvAnswer = null
         answerActionsRow = null
+        btnAskAi = null
         tvCopyLabel = null
         inputRow = null
         etWordInput = null
@@ -612,6 +638,8 @@ class FloatingOrbService : Service() {
         activeQueryJob?.cancel()
         latestPartialText = ""
         currentAnswerText = ""
+        currentSpeakTarget = ""
+        tvSourceBadge?.visibility = View.GONE
         answerActionsRow?.visibility = View.GONE
 
         val hasAudioPerm = ContextCompat.checkSelfPermission(
@@ -731,7 +759,7 @@ class FloatingOrbService : Service() {
             tvQuery?.text = getString(R.string.status_listening)
             answerScroll?.visibility = View.GONE
             recognizer.startListening(intent)
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             isListening = false
             orbView?.orbState = OrbState.IDLE
             setStatusDotColor(Color.parseColor("#F59E0B"))
@@ -757,19 +785,108 @@ class FloatingOrbService : Service() {
         ensureChatBarAttached()
         activeQueryJob?.cancel()
 
+        currentQueryText = query
         currentAnswerText = ""
+        currentSpeakTarget = ""
         tvQuery?.text = "“$query”"
+        tvSourceBadge?.visibility = View.GONE
+        answerScroll?.visibility = View.VISIBLE
+        answerActionsRow?.visibility = View.GONE
+        btnAskAi?.visibility = View.GONE
+
+        // If user selected pure AI mode, go straight to AI streaming
+        if (config.lookupMode == LookupMode.AI_ONLY) {
+            streamFromAi(query)
+            return
+        }
+
+        // Otherwise try lightning-fast local offline dictionary first (MDX / built-in 考研/GRE DB)
+        orbView?.orbState = OrbState.THINKING
+        setStatusDotColor(Color.parseColor("#38BDF8"))
+        tvAnswer?.text = "正在本地秒查…"
+
+        activeQueryJob = serviceScope.launch {
+            val localHit = dictionaryManager.lookupLocal(config, query)
+            if (localHit != null) {
+                orbView?.orbState = OrbState.ANSWERING
+                setStatusDotColor(Color.parseColor("#22C55E"))
+                tvSourceBadge?.visibility = View.VISIBLE
+                tvSourceBadge?.text = "⚡ ${localHit.sourceLabel} · ${localHit.elapsedMs}ms"
+
+                currentAnswerText = localHit.formattedText
+                currentSpeakTarget = localHit.headword
+                tvAnswer?.text = currentAnswerText
+                answerScroll?.post { answerScroll?.scrollTo(0, 0) }
+
+                answerActionsRow?.visibility = View.VISIBLE
+                btnAskAi?.visibility = View.VISIBLE
+                settingsRepo.addHistoryItem(query, currentAnswerText)
+
+                if (config.autoSpeak) {
+                    speakText(localHit.headword)
+                }
+                return@launch
+            }
+
+            // Local dictionary missed or query is a complex sentence
+            when (config.lookupMode) {
+                LookupMode.LOCAL_FIRST -> {
+                    if (config.apiKey.isNotBlank()) {
+                        streamFromAi(query)
+                    } else {
+                        orbView?.orbState = OrbState.IDLE
+                        setStatusDotColor(Color.parseColor("#F59E0B"))
+                        tvSourceBadge?.visibility = View.VISIBLE
+                        tvSourceBadge?.text = "离线词库未命中"
+                        tvAnswer?.text = "本地词库未收录该表达或句子。\n在主界面填入 AI API Key 后，复杂句子和冷门词会自动由大模型解答。"
+                    }
+                }
+                LookupMode.MDX_ONLY -> {
+                    orbView?.orbState = OrbState.IDLE
+                    setStatusDotColor(Color.parseColor("#F59E0B"))
+                    tvSourceBadge?.visibility = View.VISIBLE
+                    tvSourceBadge?.text = "仅 MDX 词典模式"
+                    tvAnswer?.text = if (config.mdxFilePath.isBlank()) {
+                        "尚未导入 .mdx 词典文件。请打开「What? 悬浮词灵」导入牛津等 .mdx 文件，或切换为「本地秒查+AI」。"
+                    } else {
+                        "当前导入的 MDX 词典未收录「$query」。可点下方「AI详解」或切换模式。"
+                    }
+                    answerActionsRow?.visibility = View.VISIBLE
+                    btnAskAi?.visibility = View.VISIBLE
+                }
+                LookupMode.BUILTIN_ONLY -> {
+                    orbView?.orbState = OrbState.IDLE
+                    setStatusDotColor(Color.parseColor("#F59E0B"))
+                    tvSourceBadge?.visibility = View.VISIBLE
+                    tvSourceBadge?.text = "仅内置词库模式"
+                    tvAnswer?.text = "内置考研/GRE 词库未收录「$query」。可点下方「AI详解」或切换为「本地秒查+AI」。"
+                    answerActionsRow?.visibility = View.VISIBLE
+                    btnAskAi?.visibility = View.VISIBLE
+                }
+                LookupMode.AI_ONLY -> streamFromAi(query)
+            }
+        }
+    }
+
+    private fun streamFromAi(query: String) {
+        config = settingsRepo.loadConfig()
+        activeQueryJob?.cancel()
+
+        currentAnswerText = ""
+        currentSpeakTarget = ""
         setStatusDotColor(Color.parseColor("#8B5CF6"))
         orbView?.orbState = OrbState.THINKING
-
+        tvSourceBadge?.visibility = View.VISIBLE
+        tvSourceBadge?.text = "✨ AI · ${config.provider.displayName} (${config.model})"
         answerScroll?.visibility = View.VISIBLE
         tvAnswer?.text = getString(R.string.status_thinking)
         answerActionsRow?.visibility = View.GONE
+        btnAskAi?.visibility = View.GONE
 
         if (config.apiKey.isBlank()) {
             orbView?.orbState = OrbState.IDLE
             setStatusDotColor(Color.parseColor("#F59E0B"))
-            tvAnswer?.text = "还没有配置 AI API Key。\n长按悬浮球或打开「What? 悬浮词灵」主界面，填入 DeepSeek / Gemini / OpenAI Key 即可使用。"
+            tvAnswer?.text = "还没有配置 AI API Key。\n长按悬浮球回到主界面填入 DeepSeek / Gemini / OpenAI Key 即可开启 AI 详解。"
             return
         }
 
@@ -791,6 +908,7 @@ class FloatingOrbService : Service() {
 
                 if (currentAnswerText.isNotEmpty()) {
                     answerActionsRow?.visibility = View.VISIBLE
+                    btnAskAi?.visibility = View.GONE
                     settingsRepo.addHistoryItem(query, currentAnswerText)
                     if (config.autoSpeak) {
                         speakText(currentAnswerText)
@@ -807,7 +925,6 @@ class FloatingOrbService : Service() {
     private fun speakText(text: String) {
         if (!isTtsReady || text.isBlank()) return
         val clean = text.replace(Regex("[【】*/#]"), " ").trim()
-        // If text contains Chinese characters, use Chinese locale for smooth mixed reading
         val hasChinese = clean.any { it in '\u4E00'..'\u9FFF' }
         tts?.language = if (hasChinese) Locale.CHINA else Locale.US
         tts?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "what_orb_tts")
