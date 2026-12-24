@@ -64,6 +64,27 @@ object WordQueryParser {
         return null
     }
 
+    /**
+     * Extracts a clean Chinese keyword for offline CN -> EN reverse lookup
+     * (e.g., "缓解用英文怎么说" -> "缓解", "无处不在的英文" -> "无处不在").
+     */
+    fun extractChineseLookupTerm(rawQuery: String): String? {
+        val trimmed = rawQuery.trim()
+        if (trimmed.isEmpty() || !containsChinese(trimmed)) return null
+        // If it contains English letters, it's an EN->CN lookup instead
+        if (trimmed.any { it in 'a'..'z' || it in 'A'..'Z' }) return null
+
+        val lower = trimmed.lowercase()
+        if (COMPARISON_HINTS.any { lower.contains(it) }) return null
+
+        var cleaned = trimmed
+            .replace(Regex("^(请问|帮我查一下|查一下|查查|告诉我|我想知道)"), "")
+            .replace(Regex("(用英语怎么说|用英文怎么说|英语怎么说|英文怎么说|怎么用英文说|的英文是什么|的英语是什么|英文是什么|英语是什么|用英文怎么写|的英文|的英语|英文|英语|翻译成英文|怎么翻译)[？?。!！]*$"), "")
+            .trim(' ', '？', '?', '。', '，', ',', '“', '”', '"', '的')
+
+        return cleaned.takeIf { it.length in 1..8 && containsChinese(it) }
+    }
+
     private fun containsChinese(text: String): Boolean =
         text.any { it in '\u4E00'..'\u9FFF' }
 }

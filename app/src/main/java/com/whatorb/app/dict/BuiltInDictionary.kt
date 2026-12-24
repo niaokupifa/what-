@@ -130,6 +130,43 @@ class BuiltInDictionary(private val context: Context) {
         return bestEntry to matches.drop(1)
     }
 
+    /**
+     * Offline Chinese -> English reverse lookup prioritizing Oxford core, Collins, 考研, GRE, IELTS, and TOEFL words.
+     */
+    fun lookupChineseToEnglish(cnTerm: String, limit: Int = 6): List<DictEntry> {
+        val term = cnTerm.trim()
+        if (term.isEmpty()) return emptyList()
+        val database = ensureReady()
+        val pattern = "%$term%"
+        val found = ArrayList<DictEntry>()
+        database.rawQuery(
+            """
+            SELECT word, phonetic, translation, definition, tag, oxford, collins, exchange
+            FROM entries
+            WHERE translation LIKE ?
+            ORDER BY oxford DESC, collins DESC, (CASE WHEN tag != '' THEN 1 ELSE 0 END) DESC, length(sw) ASC
+            LIMIT ?
+            """.trimIndent(),
+            arrayOf(pattern, limit.toString())
+        ).use { c ->
+            while (c.moveToNext()) {
+                found.add(
+                    DictEntry(
+                        word = c.getString(0),
+                        phonetic = c.getString(1).orEmpty(),
+                        translation = c.getString(2).orEmpty(),
+                        definition = c.getString(3).orEmpty(),
+                        tag = c.getString(4).orEmpty(),
+                        oxford = c.getInt(5) == 1,
+                        collins = c.getInt(6),
+                        exchange = c.getString(7).orEmpty()
+                    )
+                )
+            }
+        }
+        return found
+    }
+
     fun close() {
         synchronized(lock) {
             try {
@@ -270,6 +307,12 @@ class BuiltInDictionary(private val context: Context) {
             val morph = com.whatorb.app.graph.MorphRootAnalyzer.analyze(entry.word)
             if (morph != null) {
                 sb.append("\n\n").append(com.whatorb.app.graph.MorphRootAnalyzer.formatCompact(morph))
+            }
+
+            // v8.0.0: High-band academic synonyms & collocations
+            val collocations = AcademicCollocations.formatForWord(entry.word)
+            if (collocations != null) {
+                sb.append("\n\n").append(collocations)
             }
 
             return sb.toString().trim()

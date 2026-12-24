@@ -339,7 +339,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
                 android:lineSpacingExtra="3dp"
-                android:text="版本：v7.0.0（全局系统划词菜单直查版）\n在微信/浏览器/PDF/Kindle 中长按选中英文，点系统菜单「What? 查词」即可不跳转 App 直接浮窗秒出释义。"
+                android:text="版本：v8.0.0（双向英汉互查与高分学术搭配版）\n对着悬浮球说中文即可离线反查地道考研/GRE 英文表达，查英文同时呈现高分同义替换词与学术常用搭配。"
                 android:textColor="@color/text_secondary"
                 android:textSize="12.5sp" />
         </LinearLayout>

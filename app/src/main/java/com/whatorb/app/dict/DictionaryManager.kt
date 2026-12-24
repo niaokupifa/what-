@@ -130,9 +130,43 @@ class DictionaryManager(private val context: Context) {
      */
     suspend fun lookupLocal(config: AiConfig, rawQuery: String): LocalLookupResult? = withContext(Dispatchers.IO) {
         if (config.lookupMode == LookupMode.AI_ONLY) return@withContext null
-
-        val term = WordQueryParser.extractLookupTerm(rawQuery) ?: return@withContext null
         val start = System.currentTimeMillis()
+
+        val term = WordQueryParser.extractLookupTerm(rawQuery)
+        if (term == null) {
+            // v8.0.0: Offline Bi-Directional CN -> EN reverse lookup!
+            val cnTerm = WordQueryParser.extractChineseLookupTerm(rawQuery) ?: return@withContext null
+            if (config.lookupMode == LookupMode.MDX_ONLY) return@withContext null
+            val hits = try {
+                builtIn.lookupChineseToEnglish(cnTerm, limit = 6)
+            } catch (_: Exception) {
+                emptyList()
+            }
+            if (hits.isEmpty()) return@withContext null
+
+            val formatted = buildString {
+                append("🔄 汉英反查「").append(cnTerm).append("」（精选 ${hits.size} 个地道表达）\n")
+                for (e in hits) {
+                    val badges = BuiltInDictionary.buildBadges(e).take(3).joinToString("·")
+                    val shortCn = e.translation.lines().firstOrNull().orEmpty().take(34)
+                    append("\n• ").append(e.word)
+                    if (e.phonetic.isNotBlank()) {
+                        append(" /").append(e.phonetic.replace("^", "ɡ")).append("/")
+                    }
+                    if (badges.isNotBlank()) {
+                        append(" [").append(badges).append("]")
+                    }
+                    append("\n  ").append(shortCn)
+                }
+            }.trim()
+
+            return@withContext LocalLookupResult(
+                headword = hits.first().word,
+                sourceLabel = "离线汉英反查",
+                formattedText = formatted,
+                elapsedMs = (System.currentTimeMillis() - start).coerceAtLeast(1L)
+            )
+        }
 
         when (config.lookupMode) {
             LookupMode.MDX_ONLY -> {
