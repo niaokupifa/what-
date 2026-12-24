@@ -339,7 +339,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
                 android:lineSpacingExtra="3dp"
-                android:text="版本：v6.0.0（HyperLookup Pro 极速查词版）\n离线模糊拼写纠错 + 1ms 实时前缀联想 + 4向查词手势轮盘（右滑识屏/左滑剪贴板/下滑打字/上滑复习）+ 4套护眼皮肤。"
+                android:text="版本：v7.0.0（全局系统划词菜单直查版）\n在微信/浏览器/PDF/Kindle 中长按选中英文，点系统菜单「What? 查词」即可不跳转 App 直接浮窗秒出释义。"
                 android:textColor="@color/text_secondary"
                 android:textSize="12.5sp" />
         </LinearLayout>
