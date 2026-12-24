@@ -128,8 +128,8 @@ class QuickLookupPopupActivity : AppCompatActivity() {
                 val report = dictionaryManager.analyzeSentenceOffline(rawText)
                 val formatted = SentenceXRayAnalyzer.formatReport(report)
                 currentAnswer = formatted
-                binding.tvPopupBadge.text = "🔬 划词长难句 X-Ray · ${report.elapsedMs}ms"
-                binding.tvPopupAnswer.text = formatted
+                binding.tvPopupBadge.text = "🔬 划词长难句 X-Ray · ${report.elapsedMs}ms（点击任意蓝词可跳查）"
+                renderClickableAnswer(formatted, rawText)
                 settingsRepo.addHistoryItem(rawText.take(64), formatted)
                 return@launch
             }
@@ -139,8 +139,8 @@ class QuickLookupPopupActivity : AppCompatActivity() {
                 if (hit != null) {
                     currentSpeakTarget = hit.headword
                     currentAnswer = hit.formattedText
-                    binding.tvPopupBadge.text = "⚡ 划词秒查 · ${hit.sourceLabel} · ${hit.elapsedMs}ms"
-                    binding.tvPopupAnswer.text = hit.formattedText
+                    binding.tvPopupBadge.text = "⚡ 划词秒查 · ${hit.sourceLabel} · ${hit.elapsedMs}ms（点词可连查）"
+                    renderClickableAnswer(hit.formattedText, hit.headword)
                     settingsRepo.addHistoryItem(rawText.take(64), hit.formattedText)
                     if (cfg.autoSpeak && isTtsReady) {
                         tts?.language = Locale.US
@@ -190,6 +190,19 @@ class QuickLookupPopupActivity : AppCompatActivity() {
                 binding.tvPopupAnswer.text = e.message ?: "请求失败"
             }
         }
+    }
+
+    private fun renderClickableAnswer(text: String, currentWord: String) {
+        binding.tvPopupAnswer.movementMethod = android.text.method.LinkMovementMethod.getInstance()
+        binding.tvPopupAnswer.highlightColor = android.graphics.Color.TRANSPARENT
+        binding.tvPopupAnswer.text = com.whatorb.app.overlay.ClickableWordFormatter.linkify(
+            text = text,
+            currentWord = currentWord,
+            onWordClick = { tappedWord ->
+                val jumpIntent = Intent().putExtra(Intent.EXTRA_TEXT, tappedWord)
+                handleIncomingIntent(jumpIntent)
+            }
+        )
     }
 
     companion object {

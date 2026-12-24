@@ -105,9 +105,12 @@ class FloatingOrbService : Service() {
     private var isKeyboardFocused = false
 
     // Chat bar subviews
+    private var btnBackWord: TextView? = null
     private var statusDot: View? = null
     private var tvQuery: TextView? = null
     private var tvSourceBadge: TextView? = null
+    private var recentChipsScroll: View? = null
+    private var recentChipsContainer: LinearLayout? = null
     private var answerScroll: MaxHeightScrollView? = null
     private var tvAnswer: TextView? = null
     private var answerActionsRow: View? = null
@@ -115,6 +118,9 @@ class FloatingOrbService : Service() {
     private var tvCopyLabel: TextView? = null
     private var inputRow: View? = null
     private var etWordInput: EditText? = null
+
+    // v9.0.0: Chain-Lookup navigation stack
+    private val lookupBackStack = ArrayDeque<String>()
 
     // Speech recognition & TTS
     private var speechRecognizer: SpeechRecognizer? = null
@@ -754,16 +760,29 @@ class FloatingOrbService : Service() {
         val themedContext = ContextThemeWrapper(this, R.style.Theme_WhatOrb)
         val view = LayoutInflater.from(themedContext).inflate(R.layout.overlay_chat_bar, null)
 
+        btnBackWord = view.findViewById(R.id.btnBackWord)
         statusDot = view.findViewById(R.id.statusDot)
         tvQuery = view.findViewById(R.id.tvQuery)
         tvSourceBadge = view.findViewById(R.id.tvSourceBadge)
+        recentChipsScroll = view.findViewById(R.id.recentChipsScroll)
+        recentChipsContainer = view.findViewById(R.id.recentChipsContainer)
         answerScroll = view.findViewById(R.id.answerScroll)
         tvAnswer = view.findViewById(R.id.tvAnswer)
+        tvAnswer?.movementMethod = android.text.method.LinkMovementMethod.getInstance()
+        tvAnswer?.highlightColor = Color.TRANSPARENT
         answerActionsRow = view.findViewById(R.id.answerActionsRow)
         btnAskAi = view.findViewById(R.id.btnAskAi)
         tvCopyLabel = view.findViewById(R.id.tvCopyLabel)
         inputRow = view.findViewById(R.id.inputRow)
         etWordInput = view.findViewById(R.id.etWordInput)
+
+        btnBackWord?.setOnClickListener {
+            if (lookupBackStack.isNotEmpty()) {
+                val prev = lookupBackStack.removeLast()
+                submitQuery(prev, pushToBackStack = false)
+            }
+        }
+        refreshRecentWordChips()
 
         val btnVoice = view.findViewById<ImageButton>(R.id.btnVoice)
         val btnKeyboard = view.findViewById<ImageButton>(R.id.btnKeyboard)
@@ -1165,10 +1184,66 @@ class FloatingOrbService : Service() {
         speechRecognizer = null
     }
 
-    private fun submitQuery(query: String, ocrOrigin: Boolean = false) {
+    private fun refreshRecentWordChips() {
+        val container = recentChipsContainer ?: return
+        val scroll = recentChipsScroll ?: return
+        val recent = settingsRepo.loadHistory()
+            .map { it.query.trim() }
+            .filter { it.length in 2..24 && !it.contains('\n') }
+            .distinctBy { it.lowercase() }
+            .take(5)
+        container.removeAllViews()
+        if (recent.isEmpty()) {
+            scroll.visibility = View.GONE
+            return
+        }
+        scroll.visibility = View.VISIBLE
+        for (word in recent) {
+            val chip = TextView(this).apply {
+                text = word
+                setTextColor(Color.parseColor("#CBD5E1"))
+                textSize = 10.5f
+                setPadding(dpToPx(8), dpToPx(3), dpToPx(8), dpToPx(3))
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor("#331E293B"))
+                    setStroke(dpToPx(1), Color.parseColor("#4438BDF8"))
+                    cornerRadius = dpToPx(10).toFloat()
+                }
+                val lp = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    marginEnd = dpToPx(5)
+                }
+                layoutParams = lp
+                setOnClickListener {
+                    submitQuery(word, pushToBackStack = true)
+                }
+            }
+            container.addView(chip)
+        }
+    }
+
+    private fun renderClickableOverlayAnswer(text: String, currentWord: String) {
+        tvAnswer?.text = ClickableWordFormatter.linkify(
+            text = text,
+            currentWord = currentWord,
+            onWordClick = { tappedWord ->
+                submitQuery(tappedWord, pushToBackStack = true)
+            }
+        )
+    }
+
+    private fun submitQuery(query: String, ocrOrigin: Boolean = false, pushToBackStack: Boolean = false) {
         config = settingsRepo.loadConfig()
         ensureChatBarAttached()
         activeQueryJob?.cancel()
+
+        if (pushToBackStack && currentQueryText.isNotBlank() && !currentQueryText.equals(query, true)) {
+            lookupBackStack.addLast(currentQueryText)
+            if (lookupBackStack.size > 15) lookupBackStack.removeFirst()
+        }
+        btnBackWord?.visibility = if (lookupBackStack.isNotEmpty()) View.VISIBLE else View.GONE
 
         currentQueryText = query
         currentAnswerText = ""
@@ -1197,15 +1272,16 @@ class FloatingOrbService : Service() {
                 setStatusDotColor(Color.parseColor("#22C55E"))
                 tvSourceBadge?.visibility = View.VISIBLE
                 val prefix = if (ocrOrigin) "📷 框选长难句 X-Ray · " else "🔬 离线长难句 X-Ray · "
-                tvSourceBadge?.text = "$prefix${report.elapsedMs}ms"
+                tvSourceBadge?.text = "$prefix${report.elapsedMs}ms · 点蓝词跳查"
 
                 currentAnswerText = formatted
                 currentSpeakTarget = query
-                tvAnswer?.text = formatted
+                renderClickableOverlayAnswer(formatted, "")
                 answerScroll?.post { answerScroll?.scrollTo(0, 0) }
                 answerActionsRow?.visibility = View.VISIBLE
                 btnAskAi?.visibility = View.VISIBLE
                 settingsRepo.addHistoryItem(query.take(64), formatted)
+                refreshRecentWordChips()
             }
             return
         }
@@ -1221,16 +1297,17 @@ class FloatingOrbService : Service() {
                 setStatusDotColor(Color.parseColor("#22C55E"))
                 tvSourceBadge?.visibility = View.VISIBLE
                 val prefix = if (ocrOrigin) "📷 鹰眼识屏 · " else "⚡ "
-                tvSourceBadge?.text = "$prefix${localHit.sourceLabel} · ${localHit.elapsedMs}ms"
+                tvSourceBadge?.text = "$prefix${localHit.sourceLabel} · ${localHit.elapsedMs}ms · 点蓝词连查"
 
                 currentAnswerText = localHit.formattedText
                 currentSpeakTarget = localHit.headword
-                tvAnswer?.text = currentAnswerText
+                renderClickableOverlayAnswer(currentAnswerText, localHit.headword)
                 answerScroll?.post { answerScroll?.scrollTo(0, 0) }
 
                 answerActionsRow?.visibility = View.VISIBLE
                 btnAskAi?.visibility = View.VISIBLE
                 settingsRepo.addHistoryItem(query, currentAnswerText)
+                refreshRecentWordChips()
 
                 if (config.autoSpeak) {
                     speakText(localHit.headword)

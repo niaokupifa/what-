@@ -339,7 +339,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
                 android:lineSpacingExtra="3dp"
-                android:text="版本：v8.0.0（双向英汉互查与高分学术搭配版）\n对着悬浮球说中文即可离线反查地道考研/GRE 英文表达，查英文同时呈现高分同义替换词与学术常用搭配。"
+                android:text="版本：v9.0.0（悬浮连环跳查与历史返回栈版）\n点击释义中任意英文单词原地连环跳查，内置「←」返回栈与悬浮条最近 5 词快速回看胶囊。"
                 android:textColor="@color/text_secondary"
                 android:textSize="12.5sp" />
         </LinearLayout>
