@@ -1,0 +1,873 @@
+package com.whatorb.app.overlay
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.provider.Settings
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import android.view.ContextThemeWrapper
+import android.view.Gravity
+import android.view.LayoutInflater
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewConfiguration
+import android.view.WindowManager
+import android.view.animation.DecelerateInterpolator
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
+import android.widget.ImageButton
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
+import com.whatorb.app.MainActivity
+import com.whatorb.app.R
+import com.whatorb.app.ai.AiDictionaryClient
+import com.whatorb.app.data.AiConfig
+import com.whatorb.app.data.SettingsRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import java.util.Locale
+import kotlin.math.abs
+
+class FloatingOrbService : Service() {
+
+    private lateinit var windowManager: WindowManager
+    private lateinit var settingsRepo: SettingsRepository
+    private val aiClient = AiDictionaryClient()
+
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    private var config: AiConfig = AiConfig()
+
+    // Orb overlay view & params
+    private var orbView: SiriOrbView? = null
+    private var orbParams: WindowManager.LayoutParams? = null
+    private var orbSizePx: Int = 0
+
+    // Chat bar overlay view & params
+    private var chatBarView: View? = null
+    private var chatBarParams: WindowManager.LayoutParams? = null
+    private var isChatBarVisible = false
+    private var isKeyboardFocused = false
+
+    // Chat bar subviews
+    private var statusDot: View? = null
+    private var tvQuery: TextView? = null
+    private var answerScroll: MaxHeightScrollView? = null
+    private var tvAnswer: TextView? = null
+    private var answerActionsRow: View? = null
+    private var tvCopyLabel: TextView? = null
+    private var inputRow: View? = null
+    private var etWordInput: EditText? = null
+
+    // Speech recognition & TTS
+    private var speechRecognizer: SpeechRecognizer? = null
+    private var isListening = false
+    private var latestPartialText = ""
+    private var currentAnswerText = ""
+    private var activeQueryJob: Job? = null
+
+    private var tts: TextToSpeech? = null
+    private var isTtsReady = false
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+        settingsRepo = SettingsRepository(this)
+        config = settingsRepo.loadConfig()
+
+        startAsForeground()
+        initTts()
+
+        if (!Settings.canDrawOverlays(this)) {
+            Toast.makeText(this, "请先授予悬浮窗权限", Toast.LENGTH_SHORT).show()
+            stopSelf()
+            return
+        }
+
+        attachOrbOverlay()
+        _isRunning.value = true
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_STOP -> {
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            ACTION_REFRESH_CONFIG -> {
+                config = settingsRepo.loadConfig()
+                updateOrbSizeIfNeeded()
+            }
+            ACTION_TRIGGER_VOICE -> {
+                onOrbTapped()
+            }
+        }
+        return START_STICKY
+    }
+
+    override fun onDestroy() {
+        _isRunning.value = false
+        activeQueryJob?.cancel()
+        stopListeningInternal()
+        try {
+            speechRecognizer?.destroy()
+        } catch (_: Exception) {
+        }
+        speechRecognizer = null
+
+        try {
+            tts?.stop()
+            tts?.shutdown()
+        } catch (_: Exception) {
+        }
+        tts = null
+
+        detachChatBar()
+        detachOrbOverlay()
+        serviceScope.cancel()
+        super.onDestroy()
+    }
+
+    private fun startAsForeground() {
+        val manager = getSystemService(NotificationManager::class.java)
+        val channel = NotificationChannel(
+            CHANNEL_ID,
+            getString(R.string.notification_channel_name),
+            NotificationManager.IMPORTANCE_LOW
+        ).apply {
+            setShowBadge(false)
+        }
+        manager.createNotificationChannel(channel)
+
+        val openAppIntent = PendingIntent.getActivity(
+            this,
+            0,
+            Intent(this, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK
+            },
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+
+        val stopIntent = PendingIntent.getService(
+            this,
+            1,
+            Intent(this, FloatingOrbService::class.java).apply { action = ACTION_STOP },
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+
+        val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_orb_notify)
+            .setContentTitle(getString(R.string.notification_title))
+            .setContentText(getString(R.string.notification_text))
+            .setOngoing(true)
+            .setSilent(true)
+            .setContentIntent(openAppIntent)
+            .addAction(0, getString(R.string.action_stop_orb), stopIntent)
+            .build()
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            ServiceCompat.startForeground(
+                this,
+                NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            )
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun initTts() {
+        tts = TextToSpeech(this) { status ->
+            isTtsReady = status == TextToSpeech.SUCCESS
+            if (isTtsReady) {
+                tts?.language = Locale.US
+            }
+        }
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun attachOrbOverlay() {
+        val themedContext = ContextThemeWrapper(this, R.style.Theme_WhatOrb)
+        val orb = SiriOrbView(themedContext)
+        orbSizePx = dpToPx(config.orbSizeDp + 18) // Extra room around orb for Siri halo & ripples
+
+        val (screenW, screenH) = getScreenSize()
+        val defaultX = dpToPx(16)
+        val defaultY = (screenH * 0.36f).toInt()
+        val (savedX, savedY) = settingsRepo.loadOrbPosition(defaultX, defaultY)
+        val (clampedX, clampedY) = OverlayPositionCalculator.clampOrbPosition(
+            x = savedX,
+            y = savedY,
+            orbSizePx = orbSizePx,
+            screenWidth = screenW,
+            screenHeight = screenH,
+            topSafeMargin = dpToPx(36),
+            bottomSafeMargin = dpToPx(48)
+        )
+
+        val params = WindowManager.LayoutParams(
+            orbSizePx,
+            orbSizePx,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = clampedX
+            y = clampedY
+        }
+
+        val touchSlop = ViewConfiguration.get(this).scaledTouchSlop
+        var downRawX = 0f
+        var downRawY = 0f
+        var startX = 0
+        var startY = 0
+        var isDragging = false
+        var longPressTriggered = false
+
+        val longPressRunnable = Runnable {
+            if (!isDragging) {
+                longPressTriggered = true
+                openSettingsApp()
+            }
+        }
+
+        orb.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downRawX = event.rawX
+                    downRawY = event.rawY
+                    startX = params.x
+                    startY = params.y
+                    isDragging = false
+                    longPressTriggered = false
+                    mainHandler.postDelayed(longPressRunnable, 550L)
+                    orb.animate().scaleX(0.92f).scaleY(0.92f).setDuration(90).start()
+                    true
+                }
+
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = (event.rawX - downRawX).toInt()
+                    val dy = (event.rawY - downRawY).toInt()
+                    if (!isDragging && (abs(dx) > touchSlop || abs(dy) > touchSlop)) {
+                        isDragging = true
+                        mainHandler.removeCallbacks(longPressRunnable)
+                    }
+                    if (isDragging) {
+                        val (sw, sh) = getScreenSize()
+                        val (nx, ny) = OverlayPositionCalculator.clampOrbPosition(
+                            x = startX + dx,
+                            y = startY + dy,
+                            orbSizePx = orbSizePx,
+                            screenWidth = sw,
+                            screenHeight = sh,
+                            topSafeMargin = dpToPx(28),
+                            bottomSafeMargin = dpToPx(40)
+                        )
+                        params.x = nx
+                        params.y = ny
+                        try {
+                            windowManager.updateViewLayout(orb, params)
+                            if (isChatBarVisible) {
+                                repositionChatBar()
+                            }
+                        } catch (_: Exception) {
+                        }
+                    }
+                    true
+                }
+
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    mainHandler.removeCallbacks(longPressRunnable)
+                    orb.animate().scaleX(1f).scaleY(1f).setDuration(120).start()
+                    if (isDragging) {
+                        settingsRepo.saveOrbPosition(params.x, params.y)
+                    } else if (!longPressTriggered && event.actionMasked == MotionEvent.ACTION_UP) {
+                        onOrbTapped()
+                    }
+                    true
+                }
+
+                else -> false
+            }
+        }
+
+        windowManager.addView(orb, params)
+        orbView = orb
+        orbParams = params
+    }
+
+    private fun updateOrbSizeIfNeeded() {
+        val orb = orbView ?: return
+        val params = orbParams ?: return
+        val newSize = dpToPx(config.orbSizeDp + 18)
+        if (newSize != orbSizePx) {
+            orbSizePx = newSize
+            params.width = newSize
+            params.height = newSize
+            try {
+                windowManager.updateViewLayout(orb, params)
+                if (isChatBarVisible) repositionChatBar()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun detachOrbOverlay() {
+        orbView?.let {
+            try {
+                windowManager.removeView(it)
+            } catch (_: Exception) {
+            }
+        }
+        orbView = null
+        orbParams = null
+    }
+
+    private fun onOrbTapped() {
+        config = settingsRepo.loadConfig()
+        if (isListening) {
+            // Second tap while listening: finish capture or submit partial speech
+            val captured = latestPartialText.trim()
+            stopListeningInternal()
+            if (captured.isNotEmpty()) {
+                submitQuery(captured)
+            } else {
+                orbView?.orbState = OrbState.IDLE
+                setStatusDotColor(Color.parseColor("#94A3B8"))
+                tvQuery?.text = getString(R.string.status_ready)
+            }
+            return
+        }
+
+        // Open chat bar on the right of the orb & start Siri-like voice listening
+        ensureChatBarAttached()
+        hideTextInput()
+        startVoiceListening()
+    }
+
+    private fun ensureChatBarAttached() {
+        if (isChatBarVisible && chatBarView != null) {
+            repositionChatBar()
+            return
+        }
+
+        val themedContext = ContextThemeWrapper(this, R.style.Theme_WhatOrb)
+        val view = LayoutInflater.from(themedContext).inflate(R.layout.overlay_chat_bar, null)
+
+        statusDot = view.findViewById(R.id.statusDot)
+        tvQuery = view.findViewById(R.id.tvQuery)
+        answerScroll = view.findViewById(R.id.answerScroll)
+        tvAnswer = view.findViewById(R.id.tvAnswer)
+        answerActionsRow = view.findViewById(R.id.answerActionsRow)
+        tvCopyLabel = view.findViewById(R.id.tvCopyLabel)
+        inputRow = view.findViewById(R.id.inputRow)
+        etWordInput = view.findViewById(R.id.etWordInput)
+
+        val btnVoice = view.findViewById<ImageButton>(R.id.btnVoice)
+        val btnKeyboard = view.findViewById<ImageButton>(R.id.btnKeyboard)
+        val btnClose = view.findViewById<ImageButton>(R.id.btnClose)
+        val btnSend = view.findViewById<ImageButton>(R.id.btnSend)
+        val btnSpeak = view.findViewById<LinearLayout>(R.id.btnSpeak)
+        val btnCopy = view.findViewById<LinearLayout>(R.id.btnCopy)
+
+        btnVoice.setOnClickListener {
+            hideTextInput()
+            startVoiceListening()
+        }
+
+        btnKeyboard.setOnClickListener {
+            if (inputRow?.visibility == View.VISIBLE) {
+                hideTextInput()
+            } else {
+                stopListeningInternal()
+                orbView?.orbState = OrbState.IDLE
+                showTextInput()
+            }
+        }
+
+        btnClose.setOnClickListener {
+            dismissChatBar()
+        }
+
+        btnSend.setOnClickListener {
+            submitTypedInput()
+        }
+
+        etWordInput?.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_SEND || actionId == EditorInfo.IME_ACTION_DONE) {
+                submitTypedInput()
+                true
+            } else {
+                false
+            }
+        }
+
+        btnSpeak.setOnClickListener {
+            speakText(currentAnswerText)
+        }
+
+        btnCopy.setOnClickListener {
+            if (currentAnswerText.isNotBlank()) {
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("WhatOrb 释义", currentAnswerText))
+                tvCopyLabel?.text = "已复制"
+                mainHandler.postDelayed({ tvCopyLabel?.text = "复制" }, 1400L)
+            }
+        }
+
+        val placement = computeChatBarPlacement()
+        val params = WindowManager.LayoutParams(
+            placement.width,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = placement.x
+            y = placement.y
+        }
+
+        chatBarView = view
+        chatBarParams = params
+        isChatBarVisible = true
+        isKeyboardFocused = false
+
+        windowManager.addView(view, params)
+
+        // Smooth pop-out animation emerging from the orb side
+        view.alpha = 0f
+        view.scaleX = 0.86f
+        view.scaleY = 0.92f
+        view.pivotX = if (placement.placedOnRight) 0f else placement.width.toFloat()
+        view.pivotY = dpToPx(24).toFloat()
+        view.animate()
+            .alpha(1f)
+            .scaleX(1f)
+            .scaleY(1f)
+            .setDuration(190L)
+            .setInterpolator(DecelerateInterpolator())
+            .start()
+    }
+
+    private fun computeChatBarPlacement(): ChatBarPlacement {
+        val (screenW, screenH) = getScreenSize()
+        val oParams = orbParams
+        val ox = oParams?.x ?: dpToPx(16)
+        val oy = oParams?.y ?: (screenH / 3)
+
+        return OverlayPositionCalculator.calculateChatBarPlacement(
+            orbX = ox,
+            orbY = oy,
+            orbSizePx = orbSizePx,
+            screenWidth = screenW,
+            screenHeight = screenH,
+            gapPx = dpToPx(6),
+            edgeMarginPx = dpToPx(10),
+            preferredBarWidthPx = dpToPx(264),
+            minBarWidthPx = dpToPx(196),
+            estimatedBarHeightPx = dpToPx(210),
+            topSafeMargin = dpToPx(36),
+            bottomSafeMargin = dpToPx(64)
+        )
+    }
+
+    private fun repositionChatBar() {
+        val view = chatBarView ?: return
+        val params = chatBarParams ?: return
+        val placement = computeChatBarPlacement()
+        params.x = placement.x
+        params.y = placement.y
+        params.width = placement.width
+        try {
+            windowManager.updateViewLayout(view, params)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun dismissChatBar() {
+        activeQueryJob?.cancel()
+        stopListeningInternal()
+        hideTextInput()
+        orbView?.orbState = OrbState.IDLE
+        detachChatBar()
+    }
+
+    private fun detachChatBar() {
+        chatBarView?.let {
+            try {
+                windowManager.removeView(it)
+            } catch (_: Exception) {
+            }
+        }
+        chatBarView = null
+        chatBarParams = null
+        statusDot = null
+        tvQuery = null
+        answerScroll = null
+        tvAnswer = null
+        answerActionsRow = null
+        tvCopyLabel = null
+        inputRow = null
+        etWordInput = null
+        isChatBarVisible = false
+        isKeyboardFocused = false
+    }
+
+    private fun showTextInput() {
+        val view = chatBarView ?: return
+        val params = chatBarParams ?: return
+
+        inputRow?.visibility = View.VISIBLE
+        if (!isKeyboardFocused) {
+            params.flags = (params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()) or
+                WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+            params.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE
+            isKeyboardFocused = true
+            try {
+                windowManager.updateViewLayout(view, params)
+            } catch (_: Exception) {
+            }
+        }
+
+        etWordInput?.let { edit ->
+            edit.requestFocus()
+            edit.postDelayed({
+                val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+                imm.showSoftInput(edit, InputMethodManager.SHOW_IMPLICIT)
+            }, 90L)
+        }
+    }
+
+    private fun hideTextInput() {
+        val view = chatBarView
+        val params = chatBarParams
+        etWordInput?.let { edit ->
+            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+            imm.hideSoftInputFromWindow(edit.windowToken, 0)
+            edit.clearFocus()
+        }
+        inputRow?.visibility = View.GONE
+
+        if (view != null && params != null && isKeyboardFocused) {
+            params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+            isKeyboardFocused = false
+            try {
+                windowManager.updateViewLayout(view, params)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun submitTypedInput() {
+        val text = etWordInput?.text?.toString()?.trim().orEmpty()
+        if (text.isEmpty()) return
+        etWordInput?.setText("")
+        hideTextInput()
+        submitQuery(text)
+    }
+
+    private fun startVoiceListening() {
+        activeQueryJob?.cancel()
+        latestPartialText = ""
+        currentAnswerText = ""
+        answerActionsRow?.visibility = View.GONE
+
+        val hasAudioPerm = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+
+        if (!hasAudioPerm) {
+            orbView?.orbState = OrbState.IDLE
+            setStatusDotColor(Color.parseColor("#F59E0B"))
+            tvQuery?.text = "未开启麦克风权限，可直接打字查词"
+            showTextInput()
+            return
+        }
+
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            orbView?.orbState = OrbState.IDLE
+            setStatusDotColor(Color.parseColor("#F59E0B"))
+            tvQuery?.text = "当前手机未检测到系统语音识别，请直接输入单词"
+            showTextInput()
+            return
+        }
+
+        stopListeningInternal()
+
+        try {
+            val recognizer = SpeechRecognizer.createSpeechRecognizer(this)
+            speechRecognizer = recognizer
+            recognizer.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) {
+                    isListening = true
+                    orbView?.orbState = OrbState.LISTENING
+                    setStatusDotColor(Color.parseColor("#38BDF8"))
+                    tvQuery?.text = getString(R.string.status_listening)
+                }
+
+                override fun onBeginningOfSpeech() {}
+
+                override fun onRmsChanged(rmsdB: Float) {
+                    val normalized = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
+                    orbView?.setAudioLevel(normalized)
+                }
+
+                override fun onBufferReceived(buffer: ByteArray?) {}
+
+                override fun onEndOfSpeech() {
+                    isListening = false
+                    orbView?.setAudioLevel(0f)
+                }
+
+                override fun onError(error: Int) {
+                    isListening = false
+                    orbView?.setAudioLevel(0f)
+                    val fallbackText = latestPartialText.trim()
+                    if (fallbackText.isNotEmpty()) {
+                        submitQuery(fallbackText)
+                        return
+                    }
+                    orbView?.orbState = OrbState.IDLE
+                    setStatusDotColor(Color.parseColor("#F59E0B"))
+                    tvQuery?.text = when (error) {
+                        SpeechRecognizer.ERROR_NO_MATCH,
+                        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "没听清，点麦克风再说或点键盘输入"
+                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "请先在 App 中开启麦克风权限"
+                        SpeechRecognizer.ERROR_NETWORK,
+                        SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "语音识别网络异常，可直接打字提问"
+                        else -> "语音暂不可用 (code $error)，可直接打字提问"
+                    }
+                    showTextInput()
+                }
+
+                override fun onResults(results: Bundle?) {
+                    isListening = false
+                    orbView?.setAudioLevel(0f)
+                    val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    val finalText = matches?.firstOrNull()?.trim()
+                        ?.takeIf { it.isNotEmpty() }
+                        ?: latestPartialText.trim()
+                    if (finalText.isNotEmpty()) {
+                        submitQuery(finalText)
+                    } else {
+                        orbView?.orbState = OrbState.IDLE
+                        setStatusDotColor(Color.parseColor("#F59E0B"))
+                        tvQuery?.text = "没听清，请重试或输入单词"
+                    }
+                }
+
+                override fun onPartialResults(partialResults: Bundle?) {
+                    val partial = partialResults
+                        ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        ?.firstOrNull()
+                        ?.trim()
+                        .orEmpty()
+                    if (partial.isNotEmpty()) {
+                        latestPartialText = partial
+                        tvQuery?.text = "“$partial”"
+                    }
+                }
+
+                override fun onEvent(eventType: Int, params: Bundle?) {}
+            })
+
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(
+                    RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                    RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+                )
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, config.speechLanguage)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
+            }
+
+            isListening = true
+            orbView?.orbState = OrbState.LISTENING
+            setStatusDotColor(Color.parseColor("#38BDF8"))
+            tvQuery?.text = getString(R.string.status_listening)
+            answerScroll?.visibility = View.GONE
+            recognizer.startListening(intent)
+        } catch (e: Exception) {
+            isListening = false
+            orbView?.orbState = OrbState.IDLE
+            setStatusDotColor(Color.parseColor("#F59E0B"))
+            tvQuery?.text = "启动语音失败，可直接打字查词"
+            showTextInput()
+        }
+    }
+
+    private fun stopListeningInternal() {
+        isListening = false
+        orbView?.setAudioLevel(0f)
+        try {
+            speechRecognizer?.stopListening()
+            speechRecognizer?.cancel()
+            speechRecognizer?.destroy()
+        } catch (_: Exception) {
+        }
+        speechRecognizer = null
+    }
+
+    private fun submitQuery(query: String) {
+        config = settingsRepo.loadConfig()
+        ensureChatBarAttached()
+        activeQueryJob?.cancel()
+
+        currentAnswerText = ""
+        tvQuery?.text = "“$query”"
+        setStatusDotColor(Color.parseColor("#8B5CF6"))
+        orbView?.orbState = OrbState.THINKING
+
+        answerScroll?.visibility = View.VISIBLE
+        tvAnswer?.text = getString(R.string.status_thinking)
+        answerActionsRow?.visibility = View.GONE
+
+        if (config.apiKey.isBlank()) {
+            orbView?.orbState = OrbState.IDLE
+            setStatusDotColor(Color.parseColor("#F59E0B"))
+            tvAnswer?.text = "还没有配置 AI API Key。\n长按悬浮球或打开「What? 悬浮词灵」主界面，填入 DeepSeek / Gemini / OpenAI Key 即可使用。"
+            return
+        }
+
+        activeQueryJob = serviceScope.launch {
+            val buffer = StringBuilder()
+            try {
+                aiClient.askStream(config, query).collect { chunk ->
+                    if (buffer.isEmpty()) {
+                        orbView?.orbState = OrbState.ANSWERING
+                        setStatusDotColor(Color.parseColor("#22C55E"))
+                    }
+                    buffer.append(chunk)
+                    currentAnswerText = buffer.toString().trim()
+                    tvAnswer?.text = currentAnswerText
+                    answerScroll?.post {
+                        answerScroll?.fullScroll(View.FOCUS_DOWN)
+                    }
+                }
+
+                if (currentAnswerText.isNotEmpty()) {
+                    answerActionsRow?.visibility = View.VISIBLE
+                    settingsRepo.addHistoryItem(query, currentAnswerText)
+                    if (config.autoSpeak) {
+                        speakText(currentAnswerText)
+                    }
+                }
+            } catch (e: Exception) {
+                orbView?.orbState = OrbState.IDLE
+                setStatusDotColor(Color.parseColor("#EF4444"))
+                tvAnswer?.text = e.message ?: "请求失败，请检查网络或 API Key"
+            }
+        }
+    }
+
+    private fun speakText(text: String) {
+        if (!isTtsReady || text.isBlank()) return
+        val clean = text.replace(Regex("[【】*/#]"), " ").trim()
+        // If text contains Chinese characters, use Chinese locale for smooth mixed reading
+        val hasChinese = clean.any { it in '\u4E00'..'\u9FFF' }
+        tts?.language = if (hasChinese) Locale.CHINA else Locale.US
+        tts?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "what_orb_tts")
+    }
+
+    private fun setStatusDotColor(color: Int) {
+        val drawable = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(color)
+        }
+        statusDot?.background = drawable
+    }
+
+    private fun openSettingsApp() {
+        val intent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        startActivity(intent)
+    }
+
+    private fun getScreenSize(): Pair<Int, Int> {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val bounds = windowManager.currentWindowMetrics.bounds
+            bounds.width() to bounds.height()
+        } else {
+            val dm = resources.displayMetrics
+            dm.widthPixels to dm.heightPixels
+        }
+    }
+
+    private fun dpToPx(dp: Int): Int =
+        (dp * resources.displayMetrics.density).toInt()
+
+    companion object {
+        private const val CHANNEL_ID = "what_orb_overlay_channel"
+        private const val NOTIFICATION_ID = 1001
+
+        const val ACTION_STOP = "com.whatorb.app.ACTION_STOP"
+        const val ACTION_REFRESH_CONFIG = "com.whatorb.app.ACTION_REFRESH_CONFIG"
+        const val ACTION_TRIGGER_VOICE = "com.whatorb.app.ACTION_TRIGGER_VOICE"
+
+        private val _isRunning = MutableStateFlow(false)
+        val isRunning: StateFlow<Boolean> = _isRunning.asStateFlow()
+
+        fun start(context: Context) {
+            val intent = Intent(context, FloatingOrbService::class.java)
+            ContextCompat.startForegroundService(context, intent)
+        }
+
+        fun stop(context: Context) {
+            context.stopService(Intent(context, FloatingOrbService::class.java))
+        }
+
+        fun refreshConfig(context: Context) {
+            if (_isRunning.value) {
+                val intent = Intent(context, FloatingOrbService::class.java).apply {
+                    action = ACTION_REFRESH_CONFIG
+                }
+                context.startService(intent)
+            }
+        }
+    }
+}

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">What? 悬浮词灵</string>
+    <string name="notification_channel_name">悬浮词灵服务</string>
+    <string name="notification_title">What? 悬浮词灵运行中</string>
+    <string name="notification_text">点击桌面悬浮球即可语音或文字查词</string>
+    <string name="action_stop_orb">关闭悬浮球</string>
+    <string name="hint_type_word">输入单词或问题，如 ephemeral…</string>
+    <string name="status_listening">正在聆听，请说出单词或问题…</string>
+    <string name="status_thinking">正在思考释义…</string>
+    <string name="status_ready">点一下说话，或点键盘打字</string>
+</resources>
