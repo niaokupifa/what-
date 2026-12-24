@@ -1,0 +1,218 @@
+package com.whatorb.app.ui
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Bundle
+import android.provider.Settings
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.Fragment
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import com.whatorb.app.MainActivity
+import com.whatorb.app.R
+import com.whatorb.app.ai.AiDictionaryClient
+import com.whatorb.app.data.LookupMode
+import com.whatorb.app.databinding.FragmentHomeBinding
+import com.whatorb.app.overlay.FloatingOrbService
+import com.whatorb.app.overlay.OrbState
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+
+class HomeFragment : Fragment() {
+
+    private var _binding: FragmentHomeBinding? = null
+    private val binding get() = _binding!!
+    private val aiClient = AiDictionaryClient()
+    private var quickSearchJob: Job? = null
+
+    private val host: MainActivity
+        get() = requireActivity() as MainActivity
+
+    override fun onCreateView(
+        inflater: LayoutInflater,
+        container: ViewGroup?,
+        savedInstanceState: Bundle?
+    ): View {
+        _binding = FragmentHomeBinding.inflate(inflater, container, false)
+        return binding.root
+    }
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+
+        var demoIdx = 0
+        val states = listOf(OrbState.IDLE, OrbState.LISTENING, OrbState.THINKING, OrbState.ANSWERING)
+        binding.previewOrb.setOnClickListener {
+            demoIdx = (demoIdx + 1) % states.size
+            val next = states[demoIdx]
+            binding.previewOrb.orbState = next
+            binding.previewOrb.setAudioLevel(if (next == OrbState.LISTENING) 0.72f else 0f)
+        }
+
+        binding.btnToggleOrb.setOnClickListener {
+            host.toggleFloatingOrb()
+        }
+
+        binding.btnGrantOverlay.setOnClickListener {
+            host.openOverlayPermissionSettings()
+        }
+
+        binding.btnGrantMic.setOnClickListener {
+            host.requestMicPermission()
+        }
+
+        binding.btnQuickSearch.setOnClickListener {
+            runQuickSearch()
+        }
+
+        binding.etQuickSearch.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_ACTION_DONE) {
+                runQuickSearch()
+                true
+            } else {
+                false
+            }
+        }
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                FloatingOrbService.isRunning.collect { running ->
+                    updateOrbUi(running)
+                }
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshDashboard()
+    }
+
+    override fun onHiddenChanged(hidden: Boolean) {
+        super.onHiddenChanged(hidden)
+        if (!hidden && _binding != null) {
+            refreshDashboard()
+        }
+    }
+
+    fun refreshDashboard() {
+        val b = _binding ?: return
+        val ctx = context ?: return
+
+        val cfg = host.settingsRepo.loadConfig()
+        b.tvHomeModePill.text = cfg.lookupMode.displayName
+
+        val history = host.settingsRepo.loadHistory()
+        b.tvStatHistory.text = history.size.toString()
+        b.tvStatStarred.text = history.count { it.starred }.toString()
+
+        val hasOverlay = Settings.canDrawOverlays(ctx)
+        if (hasOverlay) {
+            b.tvOverlayPermStatus.text = "已授权 · 悬浮球可显示在桌面与任意应用上方"
+            b.tvOverlayPermStatus.setTextColor(ctx.getColor(R.color.status_ok))
+            b.btnGrantOverlay.text = "已开启"
+            b.btnGrantOverlay.isEnabled = false
+        } else {
+            b.tvOverlayPermStatus.text = "未授权 · 允许悬浮在其他应用上方"
+            b.tvOverlayPermStatus.setTextColor(ctx.getColor(R.color.status_warn))
+            b.btnGrantOverlay.text = "去授权"
+            b.btnGrantOverlay.isEnabled = true
+        }
+
+        val hasMic = ContextCompat.checkSelfPermission(
+            ctx,
+            Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+        if (hasMic) {
+            b.tvMicPermStatus.text = "已授权 · 点击悬浮球语音提问"
+            b.tvMicPermStatus.setTextColor(ctx.getColor(R.color.status_ok))
+            b.btnGrantMic.text = "已开启"
+            b.btnGrantMic.isEnabled = false
+        } else {
+            b.tvMicPermStatus.text = "未授权 · 开启后支持点击悬浮球语音查词"
+            b.tvMicPermStatus.setTextColor(ctx.getColor(R.color.status_warn))
+            b.btnGrantMic.text = "去授权"
+            b.btnGrantMic.isEnabled = true
+        }
+    }
+
+    private fun updateOrbUi(running: Boolean) {
+        val ctx = context ?: return
+        if (running) {
+            binding.tvOrbStatus.text = "悬浮球已开启 · 切回桌面即可使用"
+            binding.tvOrbStatus.setTextColor(ctx.getColor(R.color.status_ok))
+            binding.btnToggleOrb.text = "关闭悬浮球"
+            binding.btnToggleOrb.setBackgroundColor(ctx.getColor(R.color.bg_surface_elevated))
+            binding.previewOrb.orbState = OrbState.ANSWERING
+        } else {
+            binding.tvOrbStatus.text = "悬浮球未开启 · 点击下方按钮启动"
+            binding.tvOrbStatus.setTextColor(ctx.getColor(R.color.text_secondary))
+            binding.btnToggleOrb.text = "开启桌面悬浮球"
+            binding.btnToggleOrb.setBackgroundColor(ctx.getColor(R.color.accent_violet))
+            binding.previewOrb.orbState = OrbState.IDLE
+        }
+    }
+
+    private fun runQuickSearch() {
+        val query = binding.etQuickSearch.text?.toString()?.trim().orEmpty()
+        if (query.isEmpty()) return
+
+        quickSearchJob?.cancel()
+        val cfg = host.settingsRepo.loadConfig()
+        binding.tvQuickSource.visibility = View.VISIBLE
+        binding.tvQuickResult.visibility = View.VISIBLE
+        binding.tvQuickSource.text = "正在查询…"
+        binding.tvQuickResult.text = ""
+
+        quickSearchJob = viewLifecycleOwner.lifecycleScope.launch {
+            if (cfg.lookupMode != LookupMode.AI_ONLY) {
+                val localHit = host.dictionaryManager.lookupLocal(cfg, query)
+                if (localHit != null) {
+                    binding.tvQuickSource.text = "⚡ ${localHit.sourceLabel} · ${localHit.elapsedMs}ms"
+                    binding.tvQuickResult.text = localHit.formattedText
+                    host.settingsRepo.addHistoryItem(query, localHit.formattedText)
+                    refreshDashboard()
+                    return@launch
+                }
+            }
+
+            if (cfg.lookupMode == LookupMode.BUILTIN_ONLY || cfg.lookupMode == LookupMode.MDX_ONLY) {
+                binding.tvQuickSource.text = "本地词典未命中"
+                binding.tvQuickResult.text = "当前纯离线模式下未收录「$query」，可切换到「本地秒查+AI」模式。"
+                return@launch
+            }
+
+            if (cfg.apiKey.isBlank()) {
+                binding.tvQuickSource.text = "离线词库未命中"
+                binding.tvQuickResult.text = "内置词库未收录该表达；在「词典」页填入 AI API Key 后可自动解答长句或冷门词。"
+                return@launch
+            }
+
+            binding.tvQuickSource.text = "✨ AI · ${cfg.provider.displayName} (${cfg.model})"
+            val sb = StringBuilder()
+            try {
+                aiClient.askStream(cfg, query).collect { chunk ->
+                    sb.append(chunk)
+                    binding.tvQuickResult.text = sb.toString().trim()
+                }
+                if (sb.isNotBlank()) {
+                    host.settingsRepo.addHistoryItem(query, sb.toString().trim())
+                    refreshDashboard()
+                }
+            } catch (e: Exception) {
+                binding.tvQuickResult.text = e.message ?: "查询失败"
+            }
+        }
+    }
+
+    override fun onDestroyView() {
+        quickSearchJob?.cancel()
+        _binding = null
+        super.onDestroyView()
+    }
+}

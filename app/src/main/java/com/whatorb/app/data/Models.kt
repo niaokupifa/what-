@@ -64,12 +64,16 @@ data class AiConfig(
     val showEnglishDef: Boolean = true,
     val mdxFilePath: String = "",
     val mdxTitle: String = "",
-    val mdxEntryCount: Long = 0L
+    val mdxEntryCount: Long = 0L,
+    /** Auto-cleanup retention window in days. 0 means never auto-delete expired words. */
+    val historyRetentionDays: Int = 7,
+    val lastCleanupTimestamp: Long = 0L
 )
 
 data class WordHistoryItem(
     val id: Long,
     val query: String,
     val answer: String,
-    val timestamp: Long
+    val timestamp: Long,
+    val starred: Boolean = false
 )

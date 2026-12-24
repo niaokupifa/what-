@@ -122,9 +122,10 @@ class FloatingOrbService : Service() {
         startAsForeground()
         initTts()
 
-        // Pre-warm offline SQLite + imported MDX index in background for instant <2ms lookups
+        // Pre-warm offline SQLite + imported MDX index and run scheduled auto-cleanup off main thread
         serviceScope.launch {
             dictionaryManager.warmUp(config)
+            com.whatorb.app.data.CleanupManager.runAutoCleanupIfDue(applicationContext, settingsRepo)
         }
 
         if (!Settings.canDrawOverlays(this)) {

@@ -3,9 +3,9 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginBottom="10dp"
-    android:background="@drawable/bg_overlay_input"
+    android:background="@drawable/bg_card"
     android:orientation="vertical"
-    android:padding="12dp">
+    android:padding="13dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -21,7 +21,7 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:textColor="@color/accent_cyan"
-            android:textSize="13.5sp"
+            android:textSize="14.5sp"
             android:textStyle="bold" />
 
         <TextView
@@ -31,6 +31,27 @@
             android:layout_marginStart="8dp"
             android:textColor="@color/text_muted"
             android:textSize="11sp" />
+
+        <ImageButton
+            android:id="@+id/btnStar"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:layout_marginStart="4dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="收藏生词"
+            android:padding="6dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_star_outline" />
+
+        <ImageButton
+            android:id="@+id/btnDelete"
+            android:layout_width="30dp"
+            android:layout_height="30dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="删除记录"
+            android:padding="6dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_delete" />
     </LinearLayout>
 
     <TextView
@@ -38,7 +59,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="5dp"
-        android:lineSpacingExtra="2dp"
+        android:lineSpacingExtra="2.5dp"
         android:textColor="@color/text_primary"
         android:textSize="13sp" />
 </LinearLayout>

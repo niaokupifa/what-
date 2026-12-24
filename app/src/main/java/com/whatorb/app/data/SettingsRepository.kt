@@ -25,6 +25,8 @@ class SettingsRepository(context: Context) {
         val mdxFilePath = prefs.getString(KEY_MDX_PATH, "") ?: ""
         val mdxTitle = prefs.getString(KEY_MDX_TITLE, "") ?: ""
         val mdxEntryCount = prefs.getLong(KEY_MDX_COUNT, 0L)
+        val retentionDays = prefs.getInt(KEY_RETENTION_DAYS, 7).coerceAtLeast(0)
+        val lastCleanup = prefs.getLong(KEY_LAST_CLEANUP, 0L)
 
         return AiConfig(
             provider = provider,
@@ -38,7 +40,9 @@ class SettingsRepository(context: Context) {
             showEnglishDef = showEnglishDef,
             mdxFilePath = mdxFilePath,
             mdxTitle = mdxTitle,
-            mdxEntryCount = mdxEntryCount
+            mdxEntryCount = mdxEntryCount,
+            historyRetentionDays = retentionDays,
+            lastCleanupTimestamp = lastCleanup
         )
     }
 
@@ -56,7 +60,16 @@ class SettingsRepository(context: Context) {
             .putString(KEY_MDX_PATH, config.mdxFilePath)
             .putString(KEY_MDX_TITLE, config.mdxTitle)
             .putLong(KEY_MDX_COUNT, config.mdxEntryCount)
+            .putInt(KEY_RETENTION_DAYS, config.historyRetentionDays.coerceAtLeast(0))
             .apply()
+    }
+
+    fun saveRetentionDays(days: Int) {
+        prefs.edit().putInt(KEY_RETENTION_DAYS, days.coerceAtLeast(0)).apply()
+    }
+
+    fun saveLastCleanupTimestamp(timestamp: Long) {
+        prefs.edit().putLong(KEY_LAST_CLEANUP, timestamp).apply()
     }
 
     fun saveMdxInfo(filePath: String, title: String, entryCount: Long) {
@@ -100,7 +113,8 @@ class SettingsRepository(context: Context) {
                             id = obj.optLong("id", i.toLong()),
                             query = obj.optString("query"),
                             answer = obj.optString("answer"),
-                            timestamp = obj.optLong("timestamp", 0L)
+                            timestamp = obj.optLong("timestamp", 0L),
+                            starred = obj.optBoolean("starred", false)
                         )
                     )
                 }
@@ -110,16 +124,8 @@ class SettingsRepository(context: Context) {
         }
     }
 
-    fun addHistoryItem(query: String, answer: String) {
-        val trimmedQuery = query.trim()
-        val trimmedAnswer = answer.trim()
-        if (trimmedQuery.isEmpty() || trimmedAnswer.isEmpty()) return
-
-        val existing = loadHistory().toMutableList()
-        val now = System.currentTimeMillis()
-        existing.add(0, WordHistoryItem(now, trimmedQuery, trimmedAnswer, now))
-        val capped = existing.take(MAX_HISTORY_ITEMS)
-
+    fun saveHistory(items: List<WordHistoryItem>) {
+        val capped = items.take(MAX_HISTORY_ITEMS)
         val jsonArray = JSONArray()
         capped.forEach { item ->
             jsonArray.put(
@@ -128,10 +134,48 @@ class SettingsRepository(context: Context) {
                     put("query", item.query)
                     put("answer", item.answer)
                     put("timestamp", item.timestamp)
+                    put("starred", item.starred)
                 }
             )
         }
         prefs.edit().putString(KEY_HISTORY, jsonArray.toString()).apply()
+    }
+
+    fun addHistoryItem(query: String, answer: String) {
+        val trimmedQuery = query.trim()
+        val trimmedAnswer = answer.trim()
+        if (trimmedQuery.isEmpty() || trimmedAnswer.isEmpty()) return
+
+        val existing = loadHistory().toMutableList()
+        // Deduplicate recent identical query while preserving starred status
+        val prevStarred = existing.firstOrNull { it.query.equals(trimmedQuery, ignoreCase = true) }?.starred == true
+        existing.removeAll { it.query.equals(trimmedQuery, ignoreCase = true) }
+
+        val now = System.currentTimeMillis()
+        existing.add(0, WordHistoryItem(now, trimmedQuery, trimmedAnswer, now, starred = prevStarred))
+        saveHistory(existing)
+    }
+
+    fun toggleStar(itemId: Long): Boolean {
+        val items = loadHistory().toMutableList()
+        val idx = items.indexOfFirst { it.id == itemId }
+        if (idx < 0) return false
+        val updated = items[idx].copy(starred = !items[idx].starred)
+        items[idx] = updated
+        saveHistory(items)
+        return updated.starred
+    }
+
+    fun deleteHistoryItem(itemId: Long) {
+        val items = loadHistory().filterNot { it.id == itemId }
+        saveHistory(items)
+    }
+
+    fun clearUnstarredHistory(): Int {
+        val all = loadHistory()
+        val kept = all.filter { it.starred }
+        saveHistory(kept)
+        return all.size - kept.size
     }
 
     fun clearHistory() {
@@ -152,9 +196,11 @@ class SettingsRepository(context: Context) {
         private const val KEY_MDX_PATH = "mdx_file_path"
         private const val KEY_MDX_TITLE = "mdx_title"
         private const val KEY_MDX_COUNT = "mdx_entry_count"
+        private const val KEY_RETENTION_DAYS = "history_retention_days"
+        private const val KEY_LAST_CLEANUP = "last_cleanup_ts"
         private const val KEY_ORB_X = "orb_x"
         private const val KEY_ORB_Y = "orb_y"
         private const val KEY_HISTORY = "word_history"
-        private const val MAX_HISTORY_ITEMS = 40
+        private const val MAX_HISTORY_ITEMS = 120
     }
 }

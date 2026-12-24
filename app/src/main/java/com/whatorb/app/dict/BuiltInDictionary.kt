@@ -83,8 +83,12 @@ class BuiltInDictionary(private val context: Context) {
     }
 
     private fun extractDatabase(targetFile: File) {
+        // Remove older version database file if upgrading from v1.1.0
+        val legacyFile = File(context.filesDir, "ecdict_grad_v1.db")
+        if (legacyFile.exists()) legacyFile.delete()
+
         val tempFile = File(context.filesDir, "$DB_FILE_NAME.tmp")
-        context.assets.open(ASSET_GZ_NAME).use { raw ->
+        context.assets.open(ASSET_ZDB_NAME).use { raw ->
             GZIPInputStream(raw).use { gz ->
                 FileOutputStream(tempFile).use { out ->
                     val buf = ByteArray(16 * 1024)
@@ -121,9 +125,9 @@ class BuiltInDictionary(private val context: Context) {
     }
 
     companion object {
-        private const val ASSET_GZ_NAME = "dict.db.gz"
-        private const val DB_FILE_NAME = "ecdict_grad_v1.db"
-        const val ENTRY_COUNT_LABEL = "81,104 词条（考研/GRE/雅思/托福/牛津核心）"
+        private const val ASSET_ZDB_NAME = "dict.zdb"
+        const val DB_FILE_NAME = "ecdict_grad_v2.db"
+        const val ENTRY_COUNT_LABEL = "44,058 词条（全考研/GRE/雅思/托福/牛津核心）"
 
         internal fun extractLemmaRoot(exchange: String): String? {
             if (exchange.isBlank()) return null

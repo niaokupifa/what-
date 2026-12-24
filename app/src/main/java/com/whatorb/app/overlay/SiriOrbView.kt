@@ -26,8 +26,9 @@ enum class OrbState {
 }
 
 /**
- * Siri-inspired glowing fluid orb view rendered smoothly on Android Canvas.
- * Reacts in real time to voice amplitude during LISTENING state.
+ * Zero-allocation, hardware-friendly Siri-inspired glowing fluid orb view.
+ * All Paint, Path, Matrix, and Shader objects are cached so onDraw allocates zero objects per frame,
+ * keeping animations silky smooth without GC stutter or background battery drain.
  */
 class SiriOrbView @JvmOverloads constructor(
     context: Context,
@@ -50,8 +51,12 @@ class SiriOrbView @JvmOverloads constructor(
     private var targetAmplitude = 0f
     private var smoothedAmplitude = 0f
     private var lastFrameTimeMs = 0L
+    private var lastDrawMs = 0L
 
-    private val matrix = Matrix()
+    private val sweepMatrix = Matrix()
+    private val haloMatrix = Matrix()
+    private val lobeMatrix1 = Matrix()
+    private val lobeMatrix2 = Matrix()
     private val wavePath = Path()
 
     private val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -59,6 +64,8 @@ class SiriOrbView @JvmOverloads constructor(
         color = Color.parseColor("#E60F172A")
     }
     private val plasmaPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val lobePaint1 = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val lobePaint2 = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
     }
@@ -71,10 +78,16 @@ class SiriOrbView @JvmOverloads constructor(
         strokeJoin = Paint.Join.ROUND
         color = Color.WHITE
     }
+    private val dotFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        style = Paint.Style.FILL
+    }
     private val highlightPaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
     private var sweepShader: SweepGradient? = null
-    private var cachedRadius = 0f
+    private var haloShader: RadialGradient? = null
+    private var lobeShader1: RadialGradient? = null
+    private var lobeShader2: RadialGradient? = null
 
     private val animator = ValueAnimator.ofFloat(0f, 1f).apply {
         duration = 1000L
@@ -82,6 +95,11 @@ class SiriOrbView @JvmOverloads constructor(
         interpolator = LinearInterpolator()
         addUpdateListener {
             val now = System.nanoTime() / 1_000_000L
+            // Gentle 30fps throttle in IDLE to minimize CPU/battery usage over other apps; full 60fps when active
+            val minFrameIntervalMs = if (orbState == OrbState.IDLE) 33L else 14L
+            if (now - lastDrawMs < minFrameIntervalMs) return@addUpdateListener
+            lastDrawMs = now
+
             val dt = if (lastFrameTimeMs == 0L) 16f else (now - lastFrameTimeMs).coerceIn(1L, 64L).toFloat()
             lastFrameTimeMs = now
 
@@ -92,8 +110,6 @@ class SiriOrbView @JvmOverloads constructor(
                 OrbState.ANSWERING -> 0.0024f
             }
             phase = (phase + dt * speed) % (2f * PI.toFloat())
-
-            // Smooth voice amplitude transitions
             smoothedAmplitude += (targetAmplitude - smoothedAmplitude) * 0.22f
             invalidate()
         }
@@ -106,6 +122,7 @@ class SiriOrbView @JvmOverloads constructor(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         lastFrameTimeMs = 0L
+        lastDrawMs = 0L
         if (!animator.isRunning) {
             animator.start()
         }
@@ -126,20 +143,57 @@ class SiriOrbView @JvmOverloads constructor(
         val cy = h / 2f
         val maxR = min(w, h) / 2f
         if (maxR <= 0f) return
-        cachedRadius = maxR
 
         sweepShader = SweepGradient(
             cx,
             cy,
             intArrayOf(
-                Color.parseColor("#38BDF8"), // Cyan
-                Color.parseColor("#6366F1"), // Indigo
-                Color.parseColor("#8B5CF6"), // Violet
-                Color.parseColor("#EC4899"), // Pink
-                Color.parseColor("#38BDF8")  // Seamless loop
+                Color.parseColor("#38BDF8"),
+                Color.parseColor("#6366F1"),
+                Color.parseColor("#8B5CF6"),
+                Color.parseColor("#EC4899"),
+                Color.parseColor("#38BDF8")
             ),
             floatArrayOf(0f, 0.25f, 0.55f, 0.8f, 1f)
         )
+        plasmaPaint.shader = sweepShader
+        rimPaint.shader = sweepShader
+
+        haloShader = RadialGradient(
+            cx,
+            cy,
+            maxR,
+            intArrayOf(
+                Color.argb(220, 139, 92, 246),
+                Color.argb(120, 56, 189, 248),
+                Color.TRANSPARENT
+            ),
+            floatArrayOf(0.45f, 0.78f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        haloPaint.shader = haloShader
+
+        // Centered unit lobes translated via Matrix in onDraw (zero per-frame shader allocations)
+        val lobeBaseR = maxR * 0.44f
+        lobeShader1 = RadialGradient(
+            0f,
+            0f,
+            lobeBaseR,
+            Color.parseColor("#8838BDF8"),
+            Color.TRANSPARENT,
+            Shader.TileMode.CLAMP
+        )
+        lobePaint1.shader = lobeShader1
+
+        lobeShader2 = RadialGradient(
+            0f,
+            0f,
+            lobeBaseR,
+            Color.parseColor("#88EC4899"),
+            Color.TRANSPARENT,
+            Shader.TileMode.CLAMP
+        )
+        lobePaint2.shader = lobeShader2
 
         highlightPaint.shader = RadialGradient(
             cx - maxR * 0.22f,
@@ -161,9 +215,8 @@ class SiriOrbView @JvmOverloads constructor(
         val cx = w / 2f
         val cy = h / 2f
         val maxR = min(w, h) / 2f
-        val breathe = sin(phase).toFloat()
+        val breathe = sin(phase)
 
-        // Base orb radius leaves room for outer glowing halo & listening ripples
         val baseOrbRadius = maxR * when (orbState) {
             OrbState.IDLE -> 0.68f + breathe * 0.02f
             OrbState.LISTENING -> 0.72f + smoothedAmplitude * 0.08f
@@ -175,42 +228,32 @@ class SiriOrbView @JvmOverloads constructor(
         if (orbState == OrbState.LISTENING) {
             val rippleProgress1 = (phase / (2f * PI.toFloat())) % 1f
             val rippleProgress2 = ((phase / (2f * PI.toFloat())) + 0.5f) % 1f
-            drawRipple(canvas, cx, cy, baseOrbRadius, maxR, rippleProgress1, Color.parseColor("#38BDF8"))
-            drawRipple(canvas, cx, cy, baseOrbRadius, maxR, rippleProgress2, Color.parseColor("#EC4899"))
+            drawRipple(canvas, cx, cy, baseOrbRadius, maxR, rippleProgress1, 56, 189, 248)
+            drawRipple(canvas, cx, cy, baseOrbRadius, maxR, rippleProgress2, 236, 72, 153)
         }
 
-        // 2. Soft luminous outer halo
-        val haloRadius = (baseOrbRadius * (1.28f + smoothedAmplitude * 0.14f)).coerceAtMost(maxR)
-        val haloAlpha = when (orbState) {
-            OrbState.IDLE -> 115
-            OrbState.LISTENING -> (180 + smoothedAmplitude * 65).toInt().coerceAtMost(245)
-            OrbState.THINKING -> 195
-            OrbState.ANSWERING -> 165
+        // 2. Soft luminous outer halo (matrix-scaled cached shader)
+        val haloScale = ((baseOrbRadius * (1.28f + smoothedAmplitude * 0.14f)) / maxR).coerceAtMost(1f)
+        haloMatrix.reset()
+        haloMatrix.setScale(haloScale, haloScale, cx, cy)
+        haloShader?.setLocalMatrix(haloMatrix)
+        haloPaint.alpha = when (orbState) {
+            OrbState.IDLE -> 130
+            OrbState.LISTENING -> (190 + smoothedAmplitude * 65).toInt().coerceAtMost(255)
+            OrbState.THINKING -> 210
+            OrbState.ANSWERING -> 185
         }
-        haloPaint.shader = RadialGradient(
-            cx,
-            cy,
-            haloRadius,
-            intArrayOf(
-                Color.argb(haloAlpha, 139, 92, 246),
-                Color.argb((haloAlpha * 0.55f).toInt(), 56, 189, 248),
-                Color.TRANSPARENT
-            ),
-            floatArrayOf(0.45f, 0.78f, 1f),
-            Shader.TileMode.CLAMP
-        )
-        canvas.drawCircle(cx, cy, haloRadius, haloPaint)
+        canvas.drawCircle(cx, cy, maxR * haloScale, haloPaint)
 
         // 3. Dark glass orb body
         canvas.drawCircle(cx, cy, baseOrbRadius, coreBgPaint)
 
         // 4. Swirling iridescent Siri plasma layers inside the orb
-        val angleDeg = Math.toDegrees(phase.toDouble()).toFloat()
-        matrix.reset()
-        matrix.setRotate(angleDeg, cx, cy)
-        sweepShader?.setLocalMatrix(matrix)
+        val angleDeg = (phase * 180f / PI.toFloat())
+        sweepMatrix.reset()
+        sweepMatrix.setRotate(angleDeg, cx, cy)
+        sweepShader?.setLocalMatrix(sweepMatrix)
 
-        plasmaPaint.shader = sweepShader
         plasmaPaint.alpha = when (orbState) {
             OrbState.IDLE -> 165
             OrbState.LISTENING -> 235
@@ -219,12 +262,26 @@ class SiriOrbView @JvmOverloads constructor(
         }
         canvas.drawCircle(cx, cy, baseOrbRadius * 0.92f, plasmaPaint)
 
-        // Inner swirling glow blobs for Siri depth
-        drawPlasmaLobe(canvas, cx, cy, baseOrbRadius, phase, 0.24f, Color.parseColor("#8838BDF8"))
-        drawPlasmaLobe(canvas, cx, cy, baseOrbRadius, -phase * 1.3f + 2.1f, 0.22f, Color.parseColor("#88EC4899"))
+        // Inner swirling glow lobes using pre-cached shaders + matrix transform
+        val lobeScale = 1f + smoothedAmplitude * 0.2f
+        val lx1 = cx + cos(phase) * baseOrbRadius * 0.24f
+        val ly1 = cy + sin(phase) * baseOrbRadius * 0.24f
+        lobeMatrix1.reset()
+        lobeMatrix1.setScale(lobeScale, lobeScale)
+        lobeMatrix1.postTranslate(lx1, ly1)
+        lobeShader1?.setLocalMatrix(lobeMatrix1)
+        canvas.drawCircle(lx1, ly1, baseOrbRadius * 0.6f, lobePaint1)
+
+        val a2 = -phase * 1.3f + 2.1f
+        val lx2 = cx + cos(a2) * baseOrbRadius * 0.22f
+        val ly2 = cy + sin(a2) * baseOrbRadius * 0.22f
+        lobeMatrix2.reset()
+        lobeMatrix2.setScale(lobeScale, lobeScale)
+        lobeMatrix2.postTranslate(lx2, ly2)
+        lobeShader2?.setLocalMatrix(lobeMatrix2)
+        canvas.drawCircle(lx2, ly2, baseOrbRadius * 0.6f, lobePaint2)
 
         // 5. Crisp luminous rim
-        rimPaint.shader = sweepShader
         rimPaint.strokeWidth = maxR * 0.065f
         rimPaint.alpha = if (orbState == OrbState.IDLE) 200 else 255
         canvas.drawCircle(cx, cy, baseOrbRadius - rimPaint.strokeWidth * 0.4f, rimPaint)
@@ -232,7 +289,7 @@ class SiriOrbView @JvmOverloads constructor(
         // 6. Specular glass highlight
         canvas.drawCircle(cx, cy, baseOrbRadius * 0.88f, highlightPaint)
 
-        // 7. Center dynamic waveform / thinking arc
+        // 7. Center dynamic waveform / thinking dots
         drawCenterGlyph(canvas, cx, cy, baseOrbRadius)
     }
 
@@ -243,31 +300,15 @@ class SiriOrbView @JvmOverloads constructor(
         startR: Float,
         maxR: Float,
         progress: Float,
-        color: Int
+        r: Int,
+        g: Int,
+        b: Int
     ) {
         val radius = startR + (maxR - startR) * progress
         val alpha = ((1f - progress) * (150 + smoothedAmplitude * 90)).toInt().coerceIn(0, 240)
-        ripplePaint.color = Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color))
+        ripplePaint.color = Color.argb(alpha, r, g, b)
         ripplePaint.strokeWidth = (maxR * 0.045f) * (1f - progress * 0.5f)
         canvas.drawCircle(cx, cy, radius, ripplePaint)
-    }
-
-    private fun drawPlasmaLobe(
-        canvas: Canvas,
-        cx: Float,
-        cy: Float,
-        orbR: Float,
-        angle: Float,
-        offsetRatio: Float,
-        color: Int
-    ) {
-        val lx = cx + cos(angle) * orbR * offsetRatio
-        val ly = cy + sin(angle) * orbR * offsetRatio
-        val lobeR = orbR * (0.58f + smoothedAmplitude * 0.12f)
-        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = RadialGradient(lx, ly, lobeR, color, Color.TRANSPARENT, Shader.TileMode.CLAMP)
-        }
-        canvas.drawCircle(lx, ly, lobeR, p)
     }
 
     private fun drawCenterGlyph(canvas: Canvas, cx: Float, cy: Float, orbR: Float) {
@@ -276,22 +317,16 @@ class SiriOrbView @JvmOverloads constructor(
 
         when (orbState) {
             OrbState.THINKING -> {
-                // Orbiting 3 glowing dots
                 val dotRadius = orbR * 0.09f
-                val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = Color.WHITE
-                    style = Paint.Style.FILL
-                }
                 for (i in 0..2) {
                     val a = phase * 2.2f + i * (2f * PI.toFloat() / 3f)
                     val dx = cx + cos(a) * orbR * 0.34f
                     val dy = cy + sin(a) * orbR * 0.34f
-                    fillPaint.alpha = (160 + (sin(a) * 90).toInt()).coerceIn(90, 255)
-                    canvas.drawCircle(dx, dy, dotRadius, fillPaint)
+                    dotFillPaint.alpha = (160 + (sin(a) * 90).toInt()).coerceIn(90, 255)
+                    canvas.drawCircle(dx, dy, dotRadius, dotFillPaint)
                 }
             }
             else -> {
-                // Smooth voice waveform curve
                 val halfW = orbR * 0.44f
                 val maxAmp = when (orbState) {
                     OrbState.IDLE -> orbR * 0.16f
@@ -301,7 +336,7 @@ class SiriOrbView @JvmOverloads constructor(
                 }
 
                 wavePath.reset()
-                val steps = 20
+                val steps = 18
                 for (i in 0..steps) {
                     val t = i.toFloat() / steps
                     val x = cx - halfW + t * (halfW * 2f)
