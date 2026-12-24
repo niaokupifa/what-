@@ -699,6 +699,53 @@ class FloatingOrbService : Service() {
             }
 
             submitQuery(recognized, ocrOrigin = true)
+
+            // v10.0.0: Multi-Word Tap-Every-Word OCR Chips (一框扫一片，点哪个词出哪个词意思!)
+            val boxedTokens = Regex("[A-Za-z]{3,24}")
+                .findAll(recognized)
+                .map { it.value }
+                .distinctBy { it.lowercase() }
+                .take(8)
+                .toList()
+            if (boxedTokens.size >= 2) {
+                showBoxedWordChips(boxedTokens, recognized)
+            }
+        }
+    }
+
+    private fun showBoxedWordChips(tokens: List<String>, fullSentence: String) {
+        val container = recentChipsContainer ?: return
+        val scroll = recentChipsScroll ?: return
+        container.removeAllViews()
+        scroll.visibility = View.VISIBLE
+
+        fun addPill(label: String, strokeColor: String, onClick: () -> Unit) {
+            val chip = TextView(this).apply {
+                text = label
+                setTextColor(Color.WHITE)
+                textSize = 11f
+                setPadding(dpToPx(9), dpToPx(4), dpToPx(9), dpToPx(4))
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor("#551E293B"))
+                    setStroke(dpToPx(1), Color.parseColor(strokeColor))
+                    cornerRadius = dpToPx(12).toFloat()
+                }
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { marginEnd = dpToPx(6) }
+                setOnClickListener { onClick() }
+            }
+            container.addView(chip)
+        }
+
+        for (word in tokens) {
+            addPill("📌 $word", "#AA38BDF8") {
+                submitQuery(word, ocrOrigin = true, pushToBackStack = true)
+            }
+        }
+        addPill("🔬 整句", "#AA8B5CF6") {
+            submitQuery(fullSentence, ocrOrigin = true, pushToBackStack = true)
         }
     }
 
@@ -928,6 +975,7 @@ class FloatingOrbService : Service() {
         stopListeningInternal()
         hideTextInput()
         orbView?.orbState = OrbState.IDLE
+        orbView?.animate()?.alpha(config.orbIdleOpacityPercent / 100f)?.setDuration(240L)?.start()
         detachChatBar()
     }
 

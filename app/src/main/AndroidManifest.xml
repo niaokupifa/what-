@@ -74,6 +74,17 @@
                 android:value="Floating interactive voice and OCR dictionary assistant orb overlaid on screen" />
         </service>
 
+        <service
+            android:name=".overlay.WhatOrbTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_orb_notify"
+            android:label="What? 悬浮词灵"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
     </application>
 
 </manifest>

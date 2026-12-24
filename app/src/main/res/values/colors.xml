@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bg_primary">#0B0F1A</color>
-    <color name="bg_surface">#141A2A</color>
-    <color name="bg_surface_elevated">#1C2438</color>
-    <color name="stroke_subtle">#29354E</color>
+    <color name="bg_primary">#060913</color>
+    <color name="bg_surface">#0F1629</color>
+    <color name="bg_surface_elevated">#18223C</color>
+    <color name="stroke_subtle">#28375A</color>
 
     <color name="accent_cyan">#38BDF8</color>
     <color name="accent_violet">#8B5CF6</color>
@@ -11,15 +11,15 @@
     <color name="accent_indigo">#6366F1</color>
 
     <color name="text_primary">#F8FAFC</color>
-    <color name="text_secondary">#94A3B8</color>
-    <color name="text_muted">#64748B</color>
+    <color name="text_secondary">#A3B3CE</color>
+    <color name="text_muted">#6B7D9B</color>
 
-    <color name="status_ok">#22C55E</color>
-    <color name="status_warn">#F59E0B</color>
-    <color name="status_error">#EF4444</color>
+    <color name="status_ok">#34D399</color>
+    <color name="status_warn">#FBBF24</color>
+    <color name="status_error">#F87171</color>
 
     <!-- Overlay frosted dark pill colors -->
-    <color name="overlay_glass_bg">#EB111827</color>
-    <color name="overlay_glass_stroke">#558B5CF6</color>
-    <color name="overlay_input_bg">#CC1E293B</color>
+    <color name="overlay_glass_bg">#F20B1222</color>
+    <color name="overlay_glass_stroke">#778B5CF6</color>
+    <color name="overlay_input_bg">#CC151F36</color>
 </resources>

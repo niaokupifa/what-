@@ -3,7 +3,7 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/bg_primary"
+    android:background="@android:color/transparent"
     android:fillViewport="true">
 
     <LinearLayout
@@ -339,7 +339,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
                 android:lineSpacingExtra="3dp"
-                android:text="版本：v9.0.0（悬浮连环跳查与历史返回栈版）\n点击释义中任意英文单词原地连环跳查，内置「←」返回栈与悬浮条最近 5 词快速回看胶囊。"
+                android:text="版本：v10.0.0（终极极光玻璃态旗舰版 · Aurora Glass）\n全新极光玻璃态 UI + 一框多词点选扫描 + 系统控制中心磁贴 + 全局划词菜单 + 双向英汉互查 + 连环跳查 + 离线模糊纠错。"
                 android:textColor="@color/text_secondary"
                 android:textSize="12.5sp" />
         </LinearLayout>

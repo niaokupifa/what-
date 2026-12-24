@@ -58,6 +58,17 @@ class HomeFragment : Fragment() {
             host.toggleFloatingOrb()
         }
 
+        binding.cardQuickBoxOcr.setOnClickListener {
+            if (FloatingOrbService.isRunning.value) {
+                val intent = android.content.Intent(requireContext(), FloatingOrbService::class.java).apply {
+                    action = FloatingOrbService.ACTION_START_BOX_OCR
+                }
+                requireContext().startService(intent)
+            } else {
+                host.toggleFloatingOrb()
+            }
+        }
+
         binding.btnGrantOverlay.setOnClickListener {
             host.openOverlayPermissionSettings()
         }
