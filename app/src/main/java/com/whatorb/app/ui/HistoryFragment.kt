@@ -3,6 +3,7 @@ package com.whatorb.app.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
@@ -21,6 +22,8 @@ import com.whatorb.app.MainActivity
 import com.whatorb.app.R
 import com.whatorb.app.data.WordHistoryItem
 import com.whatorb.app.databinding.FragmentHistoryBinding
+import com.whatorb.app.srs.ReviewQuality
+import com.whatorb.app.srs.SrsEngine
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -32,6 +35,8 @@ class HistoryFragment : Fragment() {
 
     private var starredOnly = false
     private var filterText = ""
+    private var isReviewOpen = false
+    private var reviewQueue: List<WordHistoryItem> = emptyList()
     private lateinit var adapter: HistoryAdapter
 
     private val host: MainActivity
@@ -97,6 +102,42 @@ class HistoryFragment : Fragment() {
                 Toast.LENGTH_SHORT
             ).show()
         }
+
+        binding.btnExportAnki.setOnClickListener {
+            val all = host.settingsRepo.loadHistory()
+            if (all.isEmpty()) {
+                Toast.makeText(requireContext(), "暂无可导出的生词记录", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            val tsv = SrsEngine.exportAnkiTsv(all)
+            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, "WhatOrb Anki 生词卡 (${all.size}词)")
+                putExtra(Intent.EXTRA_TEXT, tsv)
+            }
+            startActivity(Intent.createChooser(shareIntent, "导出 Anki 词库 (TSV)"))
+        }
+
+        binding.btnStartFlashcards.setOnClickListener {
+            isReviewOpen = !isReviewOpen
+            if (isReviewOpen) {
+                binding.btnStartFlashcards.text = "收起刷卡"
+                renderCurrentFlashcard()
+            } else {
+                binding.btnStartFlashcards.text = "开始刷卡"
+                binding.flashcardPanel.visibility = View.GONE
+            }
+        }
+
+        binding.btnRevealCard.setOnClickListener {
+            binding.tvFlashcardBack.visibility = View.VISIBLE
+            binding.btnRevealCard.visibility = View.GONE
+            binding.flashcardGradeRow.visibility = View.VISIBLE
+        }
+
+        binding.btnGradeForgot.setOnClickListener { submitFlashcardGrade(ReviewQuality.FORGOT) }
+        binding.btnGradeHard.setOnClickListener { submitFlashcardGrade(ReviewQuality.HARD) }
+        binding.btnGradeEasy.setOnClickListener { submitFlashcardGrade(ReviewQuality.EASY) }
     }
 
     override fun onResume() {
@@ -111,6 +152,47 @@ class HistoryFragment : Fragment() {
         }
     }
 
+    private fun submitFlashcardGrade(quality: ReviewQuality) {
+        val current = reviewQueue.firstOrNull() ?: return
+        val updated = host.settingsRepo.recordSrsReview(current.id, quality)
+        if (updated != null) {
+            val tip = when (quality) {
+                ReviewQuality.FORGOT -> "10 分钟后再次巩固"
+                ReviewQuality.HARD -> "${updated.intervalDays} 天后再复习"
+                ReviewQuality.EASY -> "太棒了！${updated.intervalDays} 天后再复习"
+            }
+            Toast.makeText(requireContext(), tip, Toast.LENGTH_SHORT).show()
+        }
+        refreshList()
+    }
+
+    private fun renderCurrentFlashcard() {
+        val b = _binding ?: return
+        if (!isReviewOpen) {
+            b.flashcardPanel.visibility = View.GONE
+            return
+        }
+        b.flashcardPanel.visibility = View.VISIBLE
+        val card = reviewQueue.firstOrNull()
+        if (card == null) {
+            b.tvFlashcardMastery.text = "艾宾浩斯计划已完成"
+            b.tvFlashcardRemain.text = "今日清零"
+            b.tvFlashcardWord.text = "今日待复习已全部掌握 🎉"
+            b.tvFlashcardBack.visibility = View.GONE
+            b.btnRevealCard.visibility = View.GONE
+            b.flashcardGradeRow.visibility = View.GONE
+            return
+        }
+
+        b.tvFlashcardMastery.text = SrsEngine.masteryLabel(card)
+        b.tvFlashcardRemain.text = "剩余 ${reviewQueue.size} 词"
+        b.tvFlashcardWord.text = card.query
+        b.tvFlashcardBack.text = card.answer
+        b.tvFlashcardBack.visibility = View.GONE
+        b.btnRevealCard.visibility = View.VISIBLE
+        b.flashcardGradeRow.visibility = View.GONE
+    }
+
     fun refreshList() {
         val b = _binding ?: return
         val cfg = host.settingsRepo.loadConfig()
@@ -121,6 +203,11 @@ class HistoryFragment : Fragment() {
         }
 
         val all = host.settingsRepo.loadHistory()
+        reviewQueue = SrsEngine.getDueItems(all)
+        val mastered = SrsEngine.countMastered(all)
+        b.tvSrsStats.text = "今日待复习 ${reviewQueue.size} 词 · 已掌握 $mastered 词"
+        renderCurrentFlashcard()
+
         val filtered = all.filter { item ->
             val matchStar = !starredOnly || item.starred
             val matchQuery = filterText.isEmpty() ||
@@ -171,7 +258,9 @@ private class HistoryAdapter(
         val item = getItem(position)
         holder.tvQuery.text = item.query
         holder.tvAnswer.text = item.answer
-        holder.tvTime.text = if (item.timestamp > 0) timeFmt.format(Date(item.timestamp)) else ""
+        val mastery = SrsEngine.masteryLabel(item)
+        val time = if (item.timestamp > 0) timeFmt.format(Date(item.timestamp)) else ""
+        holder.tvTime.text = "$mastery · $time"
         holder.btnStar.setImageResource(
             if (item.starred) R.drawable.ic_star_filled else R.drawable.ic_star_outline
         )

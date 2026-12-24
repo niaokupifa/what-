@@ -75,5 +75,10 @@ data class WordHistoryItem(
     val query: String,
     val answer: String,
     val timestamp: Long,
-    val starred: Boolean = false
+    val starred: Boolean = false,
+    val repetitions: Int = 0,
+    val intervalDays: Int = 0,
+    val easeFactor: Float = 2.5f,
+    val nextReviewAt: Long = 0L,
+    val reviewCount: Int = 0
 )

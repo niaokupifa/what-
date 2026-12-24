@@ -114,7 +114,12 @@ class SettingsRepository(context: Context) {
                             query = obj.optString("query"),
                             answer = obj.optString("answer"),
                             timestamp = obj.optLong("timestamp", 0L),
-                            starred = obj.optBoolean("starred", false)
+                            starred = obj.optBoolean("starred", false),
+                            repetitions = obj.optInt("repetitions", 0),
+                            intervalDays = obj.optInt("intervalDays", 0),
+                            easeFactor = obj.optDouble("easeFactor", 2.5).toFloat(),
+                            nextReviewAt = obj.optLong("nextReviewAt", 0L),
+                            reviewCount = obj.optInt("reviewCount", 0)
                         )
                     )
                 }
@@ -135,6 +140,11 @@ class SettingsRepository(context: Context) {
                     put("answer", item.answer)
                     put("timestamp", item.timestamp)
                     put("starred", item.starred)
+                    put("repetitions", item.repetitions)
+                    put("intervalDays", item.intervalDays)
+                    put("easeFactor", item.easeFactor.toDouble())
+                    put("nextReviewAt", item.nextReviewAt)
+                    put("reviewCount", item.reviewCount)
                 }
             )
         }
@@ -147,13 +157,36 @@ class SettingsRepository(context: Context) {
         if (trimmedQuery.isEmpty() || trimmedAnswer.isEmpty()) return
 
         val existing = loadHistory().toMutableList()
-        // Deduplicate recent identical query while preserving starred status
-        val prevStarred = existing.firstOrNull { it.query.equals(trimmedQuery, ignoreCase = true) }?.starred == true
+        val prev = existing.firstOrNull { it.query.equals(trimmedQuery, ignoreCase = true) }
         existing.removeAll { it.query.equals(trimmedQuery, ignoreCase = true) }
 
         val now = System.currentTimeMillis()
-        existing.add(0, WordHistoryItem(now, trimmedQuery, trimmedAnswer, now, starred = prevStarred))
+        existing.add(
+            0,
+            WordHistoryItem(
+                id = prev?.id ?: now,
+                query = trimmedQuery,
+                answer = trimmedAnswer,
+                timestamp = now,
+                starred = prev?.starred == true,
+                repetitions = prev?.repetitions ?: 0,
+                intervalDays = prev?.intervalDays ?: 0,
+                easeFactor = prev?.easeFactor ?: 2.5f,
+                nextReviewAt = prev?.nextReviewAt ?: 0L,
+                reviewCount = prev?.reviewCount ?: 0
+            )
+        )
         saveHistory(existing)
+    }
+
+    fun recordSrsReview(itemId: Long, quality: com.whatorb.app.srs.ReviewQuality): WordHistoryItem? {
+        val items = loadHistory().toMutableList()
+        val idx = items.indexOfFirst { it.id == itemId }
+        if (idx < 0) return null
+        val updated = com.whatorb.app.srs.SrsEngine.applyReview(items[idx], quality)
+        items[idx] = updated
+        saveHistory(items)
+        return updated
     }
 
     fun toggleStar(itemId: Long): Boolean {

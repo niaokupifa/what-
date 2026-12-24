@@ -352,7 +352,7 @@ class FloatingOrbService : Service() {
                 orb.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                 orb.orbState = OrbState.GESTURE_ARMED
                 orb.animate().scaleX(1.12f).scaleY(1.12f).setDuration(120).start()
-                showGestureHint("👉 右滑拉出识屏框 · 松手进设置")
+                showGestureHint("👉 右滑框选识屏 · 👆 上滑闪卡复习")
             }
         }
 
@@ -376,13 +376,20 @@ class FloatingOrbService : Service() {
                     val dy = (event.rawY - downRawY).toInt()
 
                     if (isLongPressArmed) {
-                        // Long-press + slide right summons the HawkEye screen selection box!
-                        if (!slideGestureTriggered && dx >= slideTriggerPx) {
+                        if (!slideGestureTriggered && dx >= slideTriggerPx && abs(dx) >= abs(dy)) {
+                            // Long-press + slide right -> HawkEye screen selection box
                             slideGestureTriggered = true
                             hideGestureHint()
                             orb.orbState = OrbState.IDLE
                             orb.animate().scaleX(1f).scaleY(1f).setDuration(100).start()
                             triggerBoxOcrMode()
+                        } else if (!slideGestureTriggered && dy <= -slideTriggerPx && abs(dy) > abs(dx)) {
+                            // Long-press + slide up -> Floating Ebbinghaus micro-review flashcard
+                            slideGestureTriggered = true
+                            hideGestureHint()
+                            orb.orbState = OrbState.IDLE
+                            orb.animate().scaleX(1f).scaleY(1f).setDuration(100).start()
+                            showFloatingMicroReview()
                         }
                         return@setOnTouchListener true
                     }
@@ -494,6 +501,44 @@ class FloatingOrbService : Service() {
             }
         }
         gestureHintView = null
+    }
+
+    // --- NeuroRecall v4.0.0: Floating Micro-Review Flashcard ---
+
+    private fun showFloatingMicroReview() {
+        ensureChatBarAttached()
+        hideTextInput()
+        activeQueryJob?.cancel()
+
+        val due = com.whatorb.app.srs.SrsEngine.getDueItems(settingsRepo.loadHistory())
+        val card = due.firstOrNull()
+        answerScroll?.visibility = View.VISIBLE
+        tvSourceBadge?.visibility = View.VISIBLE
+
+        if (card == null) {
+            orbView?.orbState = OrbState.ANSWERING
+            setStatusDotColor(Color.parseColor("#22C55E"))
+            tvQuery?.text = "🧠 艾宾浩斯微复习"
+            tvSourceBadge?.text = "今日待复习已全部清零"
+            tvAnswer?.text = "太棒了！当前没有到期需要复习的生词。\n平时用悬浮球查的新词会自动排入艾宾浩斯遗忘曲线。"
+            answerActionsRow?.visibility = View.GONE
+            return
+        }
+
+        orbView?.orbState = OrbState.ANSWERING
+        setStatusDotColor(Color.parseColor("#A78BFA"))
+        tvQuery?.text = "🧠 复习：${card.query}"
+        tvSourceBadge?.text = "${com.whatorb.app.srs.SrsEngine.masteryLabel(card)} · 剩余 ${due.size} 词"
+        currentQueryText = card.query
+        currentSpeakTarget = card.query
+        currentAnswerText = card.answer
+        tvAnswer?.text = card.answer
+        answerScroll?.post { answerScroll?.scrollTo(0, 0) }
+        answerActionsRow?.visibility = View.VISIBLE
+        btnAskAi?.visibility = View.VISIBLE
+
+        // Mark as reviewed (EASY) on tap of next micro-review or user can review full deck in 生词本 tab
+        settingsRepo.recordSrsReview(card.id, com.whatorb.app.srs.ReviewQuality.HARD)
     }
 
     // --- HawkEye v2.0.0: Drag-Box Screen OCR Flow ---
