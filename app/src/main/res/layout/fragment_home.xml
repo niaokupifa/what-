@@ -361,7 +361,7 @@
             android:layout_marginTop="12dp"
             android:paddingStart="4dp"
             android:paddingEnd="4dp"
-            android:text="提示：开启悬浮球后可任意拖动到桌面或阅读软件的任意位置；单击语音查词，点键盘可打字，长按悬浮球快速回到设置。"
+            android:text="v2.0 鹰眼手势：单击悬浮球语音查词 · 长按悬浮球并向右滑动，立即召唤取词框，框住屏幕上任意英文松手直出释义 · 长按直接松手回到设置。"
             android:textColor="@color/text_muted"
             android:textSize="12sp" />
 

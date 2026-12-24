@@ -22,7 +22,8 @@ enum class OrbState {
     IDLE,
     LISTENING,
     THINKING,
-    ANSWERING
+    ANSWERING,
+    GESTURE_ARMED
 }
 
 /**
@@ -108,6 +109,7 @@ class SiriOrbView @JvmOverloads constructor(
                 OrbState.LISTENING -> 0.0038f + smoothedAmplitude * 0.004f
                 OrbState.THINKING -> 0.0062f
                 OrbState.ANSWERING -> 0.0024f
+                OrbState.GESTURE_ARMED -> 0.0085f
             }
             phase = (phase + dt * speed) % (2f * PI.toFloat())
             smoothedAmplitude += (targetAmplitude - smoothedAmplitude) * 0.22f
@@ -222,10 +224,11 @@ class SiriOrbView @JvmOverloads constructor(
             OrbState.LISTENING -> 0.72f + smoothedAmplitude * 0.08f
             OrbState.THINKING -> 0.70f + breathe * 0.03f
             OrbState.ANSWERING -> 0.71f + breathe * 0.02f
+            OrbState.GESTURE_ARMED -> 0.75f + breathe * 0.03f
         }
 
-        // 1. Expanding outer Siri audio ripples when LISTENING
-        if (orbState == OrbState.LISTENING) {
+        // 1. Expanding outer Siri audio ripples when LISTENING or GESTURE_ARMED
+        if (orbState == OrbState.LISTENING || orbState == OrbState.GESTURE_ARMED) {
             val rippleProgress1 = (phase / (2f * PI.toFloat())) % 1f
             val rippleProgress2 = ((phase / (2f * PI.toFloat())) + 0.5f) % 1f
             drawRipple(canvas, cx, cy, baseOrbRadius, maxR, rippleProgress1, 56, 189, 248)
@@ -242,6 +245,7 @@ class SiriOrbView @JvmOverloads constructor(
             OrbState.LISTENING -> (190 + smoothedAmplitude * 65).toInt().coerceAtMost(255)
             OrbState.THINKING -> 210
             OrbState.ANSWERING -> 185
+            OrbState.GESTURE_ARMED -> 255
         }
         canvas.drawCircle(cx, cy, maxR * haloScale, haloPaint)
 
@@ -259,6 +263,7 @@ class SiriOrbView @JvmOverloads constructor(
             OrbState.LISTENING -> 235
             OrbState.THINKING -> 225
             OrbState.ANSWERING -> 210
+            OrbState.GESTURE_ARMED -> 250
         }
         canvas.drawCircle(cx, cy, baseOrbRadius * 0.92f, plasmaPaint)
 
@@ -332,6 +337,7 @@ class SiriOrbView @JvmOverloads constructor(
                     OrbState.IDLE -> orbR * 0.16f
                     OrbState.LISTENING -> orbR * (0.24f + smoothedAmplitude * 0.32f)
                     OrbState.ANSWERING -> orbR * 0.22f
+                    OrbState.GESTURE_ARMED -> orbR * 0.28f
                     OrbState.THINKING -> orbR * 0.16f
                 }
 

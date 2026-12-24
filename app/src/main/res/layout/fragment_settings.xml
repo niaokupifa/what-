@@ -266,7 +266,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
                 android:lineSpacingExtra="3dp"
-                android:text="版本：v1.2.0（轻量化 R8 极致优化版）\n内置离线词库精选自 MIT 开源项目 skywind3000/ECDICT，支持自定义导入标准 MDict (.mdx) 词典与多模型 AI 深度解析。"
+                android:text="版本：v2.0.0（鹰眼长按右滑框选识屏版）\n内置离线 ML Kit 英文识别 + 4.4 万考研/GRE 词库 + 自定义 MDX 引擎，长按悬浮球右滑即可框选任意屏幕英文秒出释义。"
                 android:textColor="@color/text_secondary"
                 android:textSize="12.5sp" />
         </LinearLayout>

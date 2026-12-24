@@ -2,6 +2,7 @@ package com.whatorb.app.overlay
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -15,6 +16,7 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
@@ -28,6 +30,7 @@ import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.view.ContextThemeWrapper
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
@@ -48,18 +51,25 @@ import com.whatorb.app.MainActivity
 import com.whatorb.app.R
 import com.whatorb.app.ai.AiDictionaryClient
 import com.whatorb.app.data.AiConfig
+import com.whatorb.app.data.CleanupManager
 import com.whatorb.app.data.LookupMode
 import com.whatorb.app.data.SettingsRepository
 import com.whatorb.app.dict.DictionaryManager
+import com.whatorb.app.ocr.OcrTextRecognizer
+import com.whatorb.app.ocr.ScreenCaptureManager
+import com.whatorb.app.ocr.ScreenCapturePermissionActivity
+import com.whatorb.app.ocr.ScreenSelectionView
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.math.abs
 
@@ -68,6 +78,8 @@ class FloatingOrbService : Service() {
     private lateinit var windowManager: WindowManager
     private lateinit var settingsRepo: SettingsRepository
     private lateinit var dictionaryManager: DictionaryManager
+    private lateinit var screenCaptureManager: ScreenCaptureManager
+    private val ocrRecognizer = OcrTextRecognizer()
     private val aiClient = AiDictionaryClient()
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -79,6 +91,12 @@ class FloatingOrbService : Service() {
     private var orbView: SiriOrbView? = null
     private var orbParams: WindowManager.LayoutParams? = null
     private var orbSizePx: Int = 0
+
+    // Gesture hint pill shown while long-press is armed
+    private var gestureHintView: TextView? = null
+
+    // Full-screen drag-to-box selection view
+    private var selectionOverlayView: ScreenSelectionView? = null
 
     // Chat bar overlay view & params
     private var chatBarView: View? = null
@@ -117,15 +135,15 @@ class FloatingOrbService : Service() {
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         settingsRepo = SettingsRepository(this)
         dictionaryManager = DictionaryManager(this)
+        screenCaptureManager = ScreenCaptureManager(this)
         config = settingsRepo.loadConfig()
 
-        startAsForeground()
+        startAsForeground(includeMediaProjection = false)
         initTts()
 
-        // Pre-warm offline SQLite + imported MDX index and run scheduled auto-cleanup off main thread
         serviceScope.launch {
             dictionaryManager.warmUp(config)
-            com.whatorb.app.data.CleanupManager.runAutoCleanupIfDue(applicationContext, settingsRepo)
+            CleanupManager.runAutoCleanupIfDue(applicationContext, settingsRepo)
         }
 
         if (!Settings.canDrawOverlays(this)) {
@@ -154,6 +172,30 @@ class FloatingOrbService : Service() {
             ACTION_TRIGGER_VOICE -> {
                 onOrbTapped()
             }
+            ACTION_START_BOX_OCR -> {
+                triggerBoxOcrMode()
+            }
+            ACTION_MEDIA_PROJECTION_RESULT -> {
+                val resultCode = intent.getIntExtra(
+                    ScreenCapturePermissionActivity.EXTRA_RESULT_CODE,
+                    Activity.RESULT_CANCELED
+                )
+                @Suppress("DEPRECATION")
+                val data: Intent? = intent.getParcelableExtra(ScreenCapturePermissionActivity.EXTRA_RESULT_DATA)
+                val startSelection = intent.getBooleanExtra(
+                    ScreenCapturePermissionActivity.EXTRA_START_SELECTION,
+                    true
+                )
+                if (resultCode == Activity.RESULT_OK && data != null) {
+                    startAsForeground(includeMediaProjection = true)
+                    val ok = screenCaptureManager.setProjectionToken(resultCode, data)
+                    if (ok && startSelection) {
+                        mainHandler.postDelayed({ showSelectionOverlay() }, 180L)
+                    }
+                } else {
+                    Toast.makeText(this, "未授予截屏识词权限", Toast.LENGTH_SHORT).show()
+                }
+            }
         }
         return START_STICKY
     }
@@ -175,6 +217,10 @@ class FloatingOrbService : Service() {
         }
         tts = null
 
+        removeSelectionOverlay()
+        hideGestureHint()
+        screenCaptureManager.release()
+        ocrRecognizer.close()
         dictionaryManager.close()
         detachChatBar()
         detachOrbOverlay()
@@ -182,7 +228,7 @@ class FloatingOrbService : Service() {
         super.onDestroy()
     }
 
-    private fun startAsForeground() {
+    private fun startAsForeground(includeMediaProjection: Boolean) {
         val manager = getSystemService(NotificationManager::class.java)
         val channel = NotificationChannel(
             CHANNEL_ID,
@@ -202,6 +248,13 @@ class FloatingOrbService : Service() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 
+        val boxOcrIntent = PendingIntent.getService(
+            this,
+            2,
+            Intent(this, FloatingOrbService::class.java).apply { action = ACTION_START_BOX_OCR },
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+
         val stopIntent = PendingIntent.getService(
             this,
             1,
@@ -212,19 +265,28 @@ class FloatingOrbService : Service() {
         val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_orb_notify)
             .setContentTitle(getString(R.string.notification_title))
-            .setContentText(getString(R.string.notification_text))
+            .setContentText("单击语音查词 · 长按右滑拉框识屏")
             .setOngoing(true)
             .setSilent(true)
             .setContentIntent(openAppIntent)
+            .addAction(0, "框选识屏", boxOcrIntent)
             .addAction(0, getString(R.string.action_stop_orb), stopIntent)
             .build()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            val fgsType = if (includeMediaProjection) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+            } else {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            }
+            ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, fgsType)
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && includeMediaProjection) {
             ServiceCompat.startForeground(
                 this,
                 NOTIFICATION_ID,
                 notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
             )
         } else {
             startForeground(NOTIFICATION_ID, notification)
@@ -275,17 +337,22 @@ class FloatingOrbService : Service() {
         }
 
         val touchSlop = ViewConfiguration.get(this).scaledTouchSlop
+        val slideTriggerPx = dpToPx(34)
         var downRawX = 0f
         var downRawY = 0f
         var startX = 0
         var startY = 0
         var isDragging = false
-        var longPressTriggered = false
+        var isLongPressArmed = false
+        var slideGestureTriggered = false
 
         val longPressRunnable = Runnable {
             if (!isDragging) {
-                longPressTriggered = true
-                openSettingsApp()
+                isLongPressArmed = true
+                orb.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                orb.orbState = OrbState.GESTURE_ARMED
+                orb.animate().scaleX(1.12f).scaleY(1.12f).setDuration(120).start()
+                showGestureHint("👉 右滑拉出识屏框 · 松手进设置")
             }
         }
 
@@ -297,8 +364,9 @@ class FloatingOrbService : Service() {
                     startX = params.x
                     startY = params.y
                     isDragging = false
-                    longPressTriggered = false
-                    mainHandler.postDelayed(longPressRunnable, 550L)
+                    isLongPressArmed = false
+                    slideGestureTriggered = false
+                    mainHandler.postDelayed(longPressRunnable, 360L)
                     orb.animate().scaleX(0.92f).scaleY(0.92f).setDuration(90).start()
                     true
                 }
@@ -306,6 +374,19 @@ class FloatingOrbService : Service() {
                 MotionEvent.ACTION_MOVE -> {
                     val dx = (event.rawX - downRawX).toInt()
                     val dy = (event.rawY - downRawY).toInt()
+
+                    if (isLongPressArmed) {
+                        // Long-press + slide right summons the HawkEye screen selection box!
+                        if (!slideGestureTriggered && dx >= slideTriggerPx) {
+                            slideGestureTriggered = true
+                            hideGestureHint()
+                            orb.orbState = OrbState.IDLE
+                            orb.animate().scaleX(1f).scaleY(1f).setDuration(100).start()
+                            triggerBoxOcrMode()
+                        }
+                        return@setOnTouchListener true
+                    }
+
                     if (!isDragging && (abs(dx) > touchSlop || abs(dy) > touchSlop)) {
                         isDragging = true
                         mainHandler.removeCallbacks(longPressRunnable)
@@ -336,10 +417,17 @@ class FloatingOrbService : Service() {
 
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     mainHandler.removeCallbacks(longPressRunnable)
+                    hideGestureHint()
                     orb.animate().scaleX(1f).scaleY(1f).setDuration(120).start()
-                    if (isDragging) {
+
+                    if (isLongPressArmed) {
+                        orb.orbState = OrbState.IDLE
+                        if (!slideGestureTriggered && event.actionMasked == MotionEvent.ACTION_UP) {
+                            openSettingsApp()
+                        }
+                    } else if (isDragging) {
                         settingsRepo.saveOrbPosition(params.x, params.y)
-                    } else if (!longPressTriggered && event.actionMasked == MotionEvent.ACTION_UP) {
+                    } else if (event.actionMasked == MotionEvent.ACTION_UP) {
                         onOrbTapped()
                     }
                     true
@@ -352,6 +440,164 @@ class FloatingOrbService : Service() {
         windowManager.addView(orb, params)
         orbView = orb
         orbParams = params
+    }
+
+    private fun showGestureHint(message: String) {
+        hideGestureHint()
+        val oParams = orbParams ?: return
+        val (screenW, _) = getScreenSize()
+
+        val hint = TextView(this).apply {
+            text = message
+            setTextColor(Color.WHITE)
+            textSize = 12f
+            setPadding(dpToPx(12), dpToPx(7), dpToPx(12), dpToPx(7))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#E6111827"))
+                setStroke(dpToPx(1), Color.parseColor("#AA38BDF8"))
+                cornerRadius = dpToPx(16).toFloat()
+            }
+        }
+
+        val hintX = if (oParams.x + orbSizePx + dpToPx(210) < screenW) {
+            oParams.x + orbSizePx + dpToPx(6)
+        } else {
+            (oParams.x - dpToPx(200)).coerceAtLeast(dpToPx(8))
+        }
+
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = hintX
+            y = oParams.y + (orbSizePx / 4)
+        }
+
+        try {
+            windowManager.addView(hint, params)
+            gestureHintView = hint
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun hideGestureHint() {
+        gestureHintView?.let {
+            try {
+                windowManager.removeView(it)
+            } catch (_: Exception) {
+            }
+        }
+        gestureHintView = null
+    }
+
+    // --- HawkEye v2.0.0: Drag-Box Screen OCR Flow ---
+
+    private fun triggerBoxOcrMode() {
+        dismissChatBar()
+        if (!screenCaptureManager.isReady) {
+            ScreenCapturePermissionActivity.launch(this, startSelectionAfterGrant = true)
+            return
+        }
+        showSelectionOverlay()
+    }
+
+    private fun showSelectionOverlay() {
+        removeSelectionOverlay()
+
+        val view = ScreenSelectionView(
+            context = this,
+            onRegionSelected = { rect ->
+                removeSelectionOverlay()
+                performBoxOcr(rect)
+            },
+            onCancelled = {
+                removeSelectionOverlay()
+            }
+        )
+
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
+
+        try {
+            windowManager.addView(view, params)
+            selectionOverlayView = view
+        } catch (_: Exception) {
+            Toast.makeText(this, "无法打开框选遮罩，请检查悬浮窗权限", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun removeSelectionOverlay() {
+        selectionOverlayView?.let {
+            try {
+                windowManager.removeView(it)
+            } catch (_: Exception) {
+            }
+        }
+        selectionOverlayView = null
+    }
+
+    private fun performBoxOcr(rect: Rect) {
+        activeQueryJob?.cancel()
+        activeQueryJob = serviceScope.launch {
+            // Temporarily hide orb so the captured region is 100% unobstructed
+            orbView?.visibility = View.INVISIBLE
+            delay(110L)
+
+            val (screenW, screenH) = getScreenSize()
+            val densityDpi = resources.displayMetrics.densityDpi
+            val bitmap = screenCaptureManager.captureRegion(rect, screenW, screenH, densityDpi)
+
+            orbView?.visibility = View.VISIBLE
+
+            if (bitmap == null) {
+                // Token likely expired on Android 14+; request fresh consent cleanly
+                ScreenCapturePermissionActivity.launch(this@FloatingOrbService, startSelectionAfterGrant = true)
+                return@launch
+            }
+
+            ensureChatBarAttached()
+            tvQuery?.text = "📷 正在离线识别框内文字…"
+            orbView?.orbState = OrbState.THINKING
+            setStatusDotColor(Color.parseColor("#38BDF8"))
+            answerScroll?.visibility = View.VISIBLE
+            tvAnswer?.text = "正在提取英文并匹配词库…"
+
+            val recognized = try {
+                withContext(Dispatchers.Default) {
+                    ocrRecognizer.recognize(bitmap)
+                }
+            } finally {
+                bitmap.recycle()
+            }
+
+            if (recognized.isBlank()) {
+                orbView?.orbState = OrbState.IDLE
+                setStatusDotColor(Color.parseColor("#F59E0B"))
+                tvQuery?.text = "📷 未识别到清晰英文"
+                tvAnswer?.text = "框选区域内未检测到英文文字，请尽量把目标单词完整框住后重试。"
+                return@launch
+            }
+
+            submitQuery(recognized, ocrOrigin = true)
+        }
     }
 
     private fun updateOrbSizeIfNeeded() {
@@ -530,7 +776,7 @@ class FloatingOrbService : Service() {
             screenHeight = screenH,
             gapPx = dpToPx(6),
             edgeMarginPx = dpToPx(10),
-            preferredBarWidthPx = dpToPx(272),
+            preferredBarWidthPx = dpToPx(276),
             minBarWidthPx = dpToPx(196),
             estimatedBarHeightPx = dpToPx(220),
             topSafeMargin = dpToPx(36),
@@ -781,7 +1027,7 @@ class FloatingOrbService : Service() {
         speechRecognizer = null
     }
 
-    private fun submitQuery(query: String) {
+    private fun submitQuery(query: String, ocrOrigin: Boolean = false) {
         config = settingsRepo.loadConfig()
         ensureChatBarAttached()
         activeQueryJob?.cancel()
@@ -789,19 +1035,17 @@ class FloatingOrbService : Service() {
         currentQueryText = query
         currentAnswerText = ""
         currentSpeakTarget = ""
-        tvQuery?.text = "“$query”"
+        tvQuery?.text = if (ocrOrigin) "📷 “$query”" else "“$query”"
         tvSourceBadge?.visibility = View.GONE
         answerScroll?.visibility = View.VISIBLE
         answerActionsRow?.visibility = View.GONE
         btnAskAi?.visibility = View.GONE
 
-        // If user selected pure AI mode, go straight to AI streaming
         if (config.lookupMode == LookupMode.AI_ONLY) {
             streamFromAi(query)
             return
         }
 
-        // Otherwise try lightning-fast local offline dictionary first (MDX / built-in 考研/GRE DB)
         orbView?.orbState = OrbState.THINKING
         setStatusDotColor(Color.parseColor("#38BDF8"))
         tvAnswer?.text = "正在本地秒查…"
@@ -812,7 +1056,8 @@ class FloatingOrbService : Service() {
                 orbView?.orbState = OrbState.ANSWERING
                 setStatusDotColor(Color.parseColor("#22C55E"))
                 tvSourceBadge?.visibility = View.VISIBLE
-                tvSourceBadge?.text = "⚡ ${localHit.sourceLabel} · ${localHit.elapsedMs}ms"
+                val prefix = if (ocrOrigin) "📷 鹰眼识屏 · " else "⚡ "
+                tvSourceBadge?.text = "$prefix${localHit.sourceLabel} · ${localHit.elapsedMs}ms"
 
                 currentAnswerText = localHit.formattedText
                 currentSpeakTarget = localHit.headword
@@ -829,7 +1074,6 @@ class FloatingOrbService : Service() {
                 return@launch
             }
 
-            // Local dictionary missed or query is a complex sentence
             when (config.lookupMode) {
                 LookupMode.LOCAL_FIRST -> {
                     if (config.apiKey.isNotBlank()) {
@@ -838,8 +1082,8 @@ class FloatingOrbService : Service() {
                         orbView?.orbState = OrbState.IDLE
                         setStatusDotColor(Color.parseColor("#F59E0B"))
                         tvSourceBadge?.visibility = View.VISIBLE
-                        tvSourceBadge?.text = "离线词库未命中"
-                        tvAnswer?.text = "本地词库未收录该表达或句子。\n在主界面填入 AI API Key 后，复杂句子和冷门词会自动由大模型解答。"
+                        tvSourceBadge?.text = if (ocrOrigin) "📷 鹰眼识屏 · 离线未命中" else "离线词库未命中"
+                        tvAnswer?.text = "识别文本：$query\n\n本地词库未收录整句或冷门表达。在「词典」页填入 AI API Key 后即可自动解答。"
                     }
                 }
                 LookupMode.MDX_ONLY -> {
@@ -848,7 +1092,7 @@ class FloatingOrbService : Service() {
                     tvSourceBadge?.visibility = View.VISIBLE
                     tvSourceBadge?.text = "仅 MDX 词典模式"
                     tvAnswer?.text = if (config.mdxFilePath.isBlank()) {
-                        "尚未导入 .mdx 词典文件。请打开「What? 悬浮词灵」导入牛津等 .mdx 文件，或切换为「本地秒查+AI」。"
+                        "尚未导入 .mdx 词典文件。请在「词典」页导入牛津等 .mdx 文件，或切换为「本地秒查+AI」。"
                     } else {
                         "当前导入的 MDX 词典未收录「$query」。可点下方「AI详解」或切换模式。"
                     }
@@ -887,7 +1131,7 @@ class FloatingOrbService : Service() {
         if (config.apiKey.isBlank()) {
             orbView?.orbState = OrbState.IDLE
             setStatusDotColor(Color.parseColor("#F59E0B"))
-            tvAnswer?.text = "还没有配置 AI API Key。\n长按悬浮球回到主界面填入 DeepSeek / Gemini / OpenAI Key 即可开启 AI 详解。"
+            tvAnswer?.text = "还没有配置 AI API Key。\n在「词典」页填入 DeepSeek / Gemini / OpenAI Key 即可开启 AI 详解。"
             return
         }
 
@@ -925,7 +1169,7 @@ class FloatingOrbService : Service() {
 
     private fun speakText(text: String) {
         if (!isTtsReady || text.isBlank()) return
-        val clean = text.replace(Regex("[【】*/#]"), " ").trim()
+        val clean = text.replace(Regex("[【】*/#📷]"), " ").trim()
         val hasChinese = clean.any { it in '\u4E00'..'\u9FFF' }
         tts?.language = if (hasChinese) Locale.CHINA else Locale.US
         tts?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "what_orb_tts")
@@ -966,6 +1210,8 @@ class FloatingOrbService : Service() {
         const val ACTION_STOP = "com.whatorb.app.ACTION_STOP"
         const val ACTION_REFRESH_CONFIG = "com.whatorb.app.ACTION_REFRESH_CONFIG"
         const val ACTION_TRIGGER_VOICE = "com.whatorb.app.ACTION_TRIGGER_VOICE"
+        const val ACTION_START_BOX_OCR = "com.whatorb.app.ACTION_START_BOX_OCR"
+        const val ACTION_MEDIA_PROJECTION_RESULT = "com.whatorb.app.ACTION_MEDIA_PROJECTION_RESULT"
 
         private val _isRunning = MutableStateFlow(false)
         val isRunning: StateFlow<Boolean> = _isRunning.asStateFlow()

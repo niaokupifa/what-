@@ -6,9 +6,10 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
 
-    <!-- Required on Android 11+ (API 30+) to discover speech recognition & TTS engines -->
     <queries>
         <intent>
             <action android:name="android.speech.RecognitionService" />
@@ -37,14 +38,21 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".ocr.ScreenCapturePermissionActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <service
             android:name=".overlay.FloatingOrbService"
             android:enabled="true"
             android:exported="false"
-            android:foregroundServiceType="specialUse">
+            android:foregroundServiceType="specialUse|mediaProjection">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Floating interactive voice dictionary assistant orb overlaid on screen" />
+                android:value="Floating interactive voice and OCR dictionary assistant orb overlaid on screen" />
         </service>
 
     </application>
