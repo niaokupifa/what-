@@ -431,7 +431,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="4.4万"
+                    android:text="77万"
                     android:textColor="@color/accent_violet"
                     android:textSize="22sp"
                     android:textStyle="bold" />
@@ -440,7 +440,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:text="考研/GRE"
+                    android:text="全量词库"
                     android:textColor="@color/text_muted"
                     android:textSize="11.5sp" />
             </LinearLayout>

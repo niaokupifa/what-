@@ -25,7 +25,7 @@ object WordQueryParser {
         Regex("(?i)\\s+in\\s+chinese\\??$")
     )
 
-    private val ENGLISH_SPAN_REGEX = Regex("[A-Za-z][A-Za-z0-9'\\-]*(?:\\s+[A-Za-z][A-Za-z0-9'\\-]*){0,2}")
+    private val ENGLISH_SPAN_REGEX = Regex("[A-Za-z][A-Za-z0-9'\\-]*(?:\\s+[A-Za-z][A-Za-z0-9'\\-]*){0,3}")
 
     /**
      * Attempts to extract a single lookup headword/phrase from voice or text input.
@@ -40,7 +40,7 @@ object WordQueryParser {
             return null
         }
 
-        // Case 1: Pure English input (e.g. "ephemeral", "take off", "what does serendipity mean?")
+        // Case 1: Pure English input (e.g. "ephemeral", "take off", "a piece of cake", "what does serendipity mean?")
         if (!containsChinese(trimmed)) {
             var cleaned = trimmed.trim(' ', '?', '!', '.', ',', '"', '\'', '“', '”')
             for (prefix in EN_QUESTION_PREFIXES) {
@@ -51,7 +51,7 @@ object WordQueryParser {
             }
             cleaned = cleaned.trim(' ', '?', '!', '.', ',', '"', '\'', '“', '”')
             val words = cleaned.split(Regex("\\s+")).filter { it.isNotBlank() }
-            if (words.isEmpty() || words.size > 3) return null
+            if (words.isEmpty() || words.size > 4) return null
             if (!cleaned.any { it in 'a'..'z' || it in 'A'..'Z' }) return null
             return cleaned
         }

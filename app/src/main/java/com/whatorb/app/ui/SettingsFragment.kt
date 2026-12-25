@@ -170,7 +170,7 @@ class SettingsFragment : Fragment() {
 
             val mdxText = if (stats.mdxBytes > 0) CleanupManager.formatBytes(stats.mdxBytes) else "未导入"
             b.tvStorageDetails.text = buildString {
-                append("内置考研/GRE词库：").append(CleanupManager.formatBytes(stats.builtInDbBytes)).append("\n")
+                append("内置77万全量词库：").append(CleanupManager.formatBytes(stats.builtInDbBytes)).append("\n")
                 append("自定义 MDX 词典：").append(mdxText).append("\n")
                 append("临时缓存与垃圾：").append(CleanupManager.formatBytes(stats.cacheAndTempBytes)).append("\n")
                 append("查词记录 / 收藏：").append(stats.totalHistoryCount)

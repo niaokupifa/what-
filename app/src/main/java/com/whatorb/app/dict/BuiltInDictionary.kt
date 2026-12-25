@@ -18,8 +18,9 @@ data class DictEntry(
 )
 
 /**
- * Built-in graduate/postgraduate-level (考研 / GRE / IELTS / TOEFL / CET-6 / Oxford 3000 / Collins)
- * offline SQLite dictionary curated from MIT-licensed ECDICT (81,104 high-authority entries).
+ * Built-in full offline SQLite dictionary built from MIT-licensed ECDICT
+ * (770,611 entries including 366,599 phrases/collocations, 59,137 exam/frequency core words,
+ * Oxford 3000, Collins star ratings, and 160,884 WordNet English definitions).
  */
 class BuiltInDictionary(private val context: Context) {
 
@@ -32,7 +33,7 @@ class BuiltInDictionary(private val context: Context) {
         synchronized(lock) {
             db?.takeIf { it.isOpen }?.let { return it }
             val dbFile = File(context.filesDir, DB_FILE_NAME)
-            if (!dbFile.exists() || dbFile.length() < 100_000L) {
+            if (!dbFile.exists() || dbFile.length() < 10_000_000L) {
                 extractDatabase(dbFile)
             }
             val opened = SQLiteDatabase.openDatabase(
@@ -46,11 +47,11 @@ class BuiltInDictionary(private val context: Context) {
     }
 
     fun lookup(rawTerm: String): Pair<DictEntry, DictEntry?>? {
-        val term = rawTerm.trim().lowercase()
+        val term = rawTerm.trim().replace(Regex("\\s+"), " ").lowercase()
         if (term.isEmpty()) return null
 
         val database = ensureReady()
-        // 1. Direct exact hit
+        // 1. Direct exact hit (covers single words + 366k multi-word phrases & hyphenated terms)
         val exact = queryExact(database, term)
         if (exact != null) {
             val lemmaRoot = extractLemmaRoot(exact.exchange)
@@ -62,106 +63,171 @@ class BuiltInDictionary(private val context: Context) {
             return exact to rootEntry
         }
 
-        // 2. Smart morphological fallback for inflected forms (-ies, -es, -s, -ied, -ed, -ing)
-        for (candidate in generateMorphCandidates(term)) {
-            val found = queryExact(database, candidate)
-            if (found != null) {
-                return found to null
+        // 2. Smart morphological fallback for inflected single words (-ies, -es, -s, -ied, -ed, -ing)
+        if (' ' !in term) {
+            for (candidate in generateMorphCandidates(term)) {
+                val found = queryExact(database, candidate)
+                if (found != null) {
+                    return found to null
+                }
             }
         }
         return null
     }
 
     /**
-     * Sub-millisecond prefix autocomplete using the clustered WITHOUT ROWID primary index.
+     * Sub-millisecond prefix autocomplete:
+     * 1) Prioritizes high-frequency / exam core words via covering partial index idx_core_sw(sw, rank).
+     * 2) Supplements from the full 770,611-entry table for specialized terms and multi-word phrases.
      */
     fun suggestPrefix(rawPrefix: String, limit: Int = 5): List<Pair<String, String>> {
-        val prefix = rawPrefix.trim().lowercase()
+        val prefix = rawPrefix.trim().replace(Regex("\\s+"), " ").lowercase()
         if (prefix.length < 2) return emptyList()
         val database = ensureReady()
         val upper = prefix.dropLast(1) + (prefix.last() + 1)
         val out = ArrayList<Pair<String, String>>(limit)
+        val seen = HashSet<String>(limit * 2)
+
+        // Stage 1: Core & high-frequency words ranked by authority/frequency
         database.rawQuery(
-            "SELECT word, translation FROM entries WHERE sw >= ? AND sw < ? LIMIT ?",
+            """
+            SELECT word, translation FROM entries
+            WHERE rank > 0 AND sw >= ? AND sw < ?
+            ORDER BY rank DESC, length(sw) ASC
+            LIMIT ?
+            """.trimIndent(),
             arrayOf(prefix, upper, limit.toString())
         ).use { c ->
             while (c.moveToNext()) {
                 val word = c.getString(0)
                 val shortCn = c.getString(1).orEmpty().lines().firstOrNull().orEmpty().take(24)
-                out.add(word to shortCn)
+                if (seen.add(word.lowercase())) {
+                    out.add(word to shortCn)
+                }
+            }
+        }
+
+        // Stage 2: Supplement from the full 770k dictionary (rare terms, phrases, abbreviations)
+        if (out.size < limit) {
+            val remaining = limit - out.size
+            database.rawQuery(
+                "SELECT word, translation FROM entries WHERE sw >= ? AND sw < ? LIMIT ?",
+                arrayOf(prefix, upper, (remaining + seen.size).toString())
+            ).use { c ->
+                while (c.moveToNext() && out.size < limit) {
+                    val word = c.getString(0)
+                    if (seen.add(word.lowercase())) {
+                        val shortCn = c.getString(1).orEmpty().lines().firstOrNull().orEmpty().take(24)
+                        out.add(word to shortCn)
+                    }
+                }
             }
         }
         return out
     }
 
     /**
-     * Fast offline spell-correction when exact & morphological lookup misses.
-     * Returns Pair(bestEntry, otherSuggestedWords).
+     * Fast two-stage offline spell-correction across 770,611 entries when exact lookup misses.
+     * Stage 1 scans core vocabulary first for crisp, relevant fixes; Stage 2 falls back to full 770k entries.
      */
     fun lookupFuzzy(rawTerm: String): Pair<DictEntry, List<String>>? {
         val term = rawTerm.trim().lowercase().replace(Regex("[^a-z]"), "")
         if (term.length < 3) return null
         val database = ensureReady()
-
-        val candidates = LinkedHashSet<String>()
-        val prefixes = buildList {
-            if (term.length >= 2) add(term.substring(0, 2))
-            add(term.substring(0, 1))
-        }
         val minLen = (term.length - 2).coerceAtLeast(2)
         val maxLen = term.length + 2
 
-        for (p in prefixes) {
+        // Stage 1: Core vocabulary candidates (fast & high-signal)
+        val coreCandidates = LinkedHashSet<String>()
+        val corePrefixes = buildList {
+            if (term.length >= 2) add(term.substring(0, 2))
+            add(term.substring(0, 1))
+        }
+        for (p in corePrefixes) {
             val upper = p.dropLast(1) + (p.last() + 1)
             database.rawQuery(
-                "SELECT sw FROM entries WHERE sw >= ? AND sw < ? AND length(sw) BETWEEN ? AND ? LIMIT 450",
+                "SELECT sw FROM entries WHERE rank > 0 AND sw >= ? AND sw < ? AND length(sw) BETWEEN ? AND ? LIMIT 600",
                 arrayOf(p, upper, minLen.toString(), maxLen.toString())
             ).use { c ->
                 while (c.moveToNext()) {
-                    candidates.add(c.getString(0))
+                    coreCandidates.add(c.getString(0))
                 }
             }
-            if (candidates.size >= 40) break
+            if (coreCandidates.size >= 60) break
         }
 
-        val matches = FuzzyWordMatcher.bestMatches(term, candidates.toList(), maxDistance = 2, limit = 4)
+        var matches = FuzzyWordMatcher.bestMatches(term, coreCandidates.toList(), maxDistance = 2, limit = 4)
+
+        // Stage 2: Full 770k dictionary fallback using 3-letter prefix for technical/rare words
+        if (matches.isEmpty()) {
+            val p3 = term.substring(0, minOf(3, term.length))
+            val upper3 = p3.dropLast(1) + (p3.last() + 1)
+            val fullCandidates = ArrayList<String>(256)
+            database.rawQuery(
+                "SELECT sw FROM entries WHERE sw >= ? AND sw < ? AND length(sw) BETWEEN ? AND ? LIMIT 600",
+                arrayOf(p3, upper3, minLen.toString(), maxLen.toString())
+            ).use { c ->
+                while (c.moveToNext()) {
+                    fullCandidates.add(c.getString(0))
+                }
+            }
+            matches = FuzzyWordMatcher.bestMatches(term, fullCandidates, maxDistance = 2, limit = 4)
+        }
+
         val bestWord = matches.firstOrNull() ?: return null
         val bestEntry = queryExact(database, bestWord) ?: return null
         return bestEntry to matches.drop(1)
     }
 
     /**
-     * Offline Chinese -> English reverse lookup prioritizing Oxford core, Collins, 考研, GRE, IELTS, and TOEFL words.
+     * Offline Chinese -> English reverse lookup:
+     * Stage 1 searches 59k core/exam/high-frequency words first;
+     * Stage 2 supplements from the remaining 711k specialized terms & multi-word phrases.
      */
     fun lookupChineseToEnglish(cnTerm: String, limit: Int = 6): List<DictEntry> {
         val term = cnTerm.trim()
         if (term.isEmpty()) return emptyList()
         val database = ensureReady()
         val pattern = "%$term%"
-        val found = ArrayList<DictEntry>()
+        val found = ArrayList<DictEntry>(limit)
+        val seen = HashSet<String>(limit * 2)
+
         database.rawQuery(
             """
             SELECT word, phonetic, translation, definition, tag, oxford, collins, exchange
             FROM entries
-            WHERE translation LIKE ?
-            ORDER BY oxford DESC, collins DESC, (CASE WHEN tag != '' THEN 1 ELSE 0 END) DESC, length(sw) ASC
+            WHERE rank > 0 AND translation LIKE ?
+            ORDER BY rank DESC, length(sw) ASC
             LIMIT ?
             """.trimIndent(),
             arrayOf(pattern, limit.toString())
         ).use { c ->
             while (c.moveToNext()) {
-                found.add(
-                    DictEntry(
-                        word = c.getString(0),
-                        phonetic = c.getString(1).orEmpty(),
-                        translation = c.getString(2).orEmpty(),
-                        definition = c.getString(3).orEmpty(),
-                        tag = c.getString(4).orEmpty(),
-                        oxford = c.getInt(5) == 1,
-                        collins = c.getInt(6),
-                        exchange = c.getString(7).orEmpty()
-                    )
-                )
+                val entry = readEntry(c)
+                if (seen.add(entry.word.lowercase())) {
+                    found.add(entry)
+                }
+            }
+        }
+
+        if (found.size < limit) {
+            val remaining = limit - found.size
+            database.rawQuery(
+                """
+                SELECT word, phonetic, translation, definition, tag, oxford, collins, exchange
+                FROM entries
+                WHERE rank = 0 AND translation LIKE ?
+                ORDER BY length(sw) ASC
+                LIMIT ?
+                """.trimIndent(),
+                arrayOf(pattern, remaining.toString())
+            ).use { c ->
+                while (c.moveToNext()) {
+                    val entry = readEntry(c)
+                    if (seen.add(entry.word.lowercase())) {
+                        found.add(entry)
+                    }
+                }
             }
         }
         return found
@@ -178,15 +244,17 @@ class BuiltInDictionary(private val context: Context) {
     }
 
     private fun extractDatabase(targetFile: File) {
-        // Remove older version database file if upgrading from v1.1.0
-        val legacyFile = File(context.filesDir, "ecdict_grad_v1.db")
-        if (legacyFile.exists()) legacyFile.delete()
+        // Remove older version database files when upgrading to v3 full dictionary
+        for (legacyName in LEGACY_DB_FILES) {
+            val legacyFile = File(context.filesDir, legacyName)
+            if (legacyFile.exists()) legacyFile.delete()
+        }
 
         val tempFile = File(context.filesDir, "$DB_FILE_NAME.tmp")
         context.assets.open(ASSET_ZDB_NAME).use { raw ->
             GZIPInputStream(raw).use { gz ->
                 FileOutputStream(tempFile).use { out ->
-                    val buf = ByteArray(16 * 1024)
+                    val buf = ByteArray(64 * 1024)
                     while (true) {
                         val n = gz.read(buf)
                         if (n <= 0) break
@@ -206,23 +274,26 @@ class BuiltInDictionary(private val context: Context) {
             arrayOf(sw)
         ).use { c ->
             if (!c.moveToFirst()) return null
-            return DictEntry(
-                word = c.getString(0),
-                phonetic = c.getString(1).orEmpty(),
-                translation = c.getString(2).orEmpty(),
-                definition = c.getString(3).orEmpty(),
-                tag = c.getString(4).orEmpty(),
-                oxford = c.getInt(5) == 1,
-                collins = c.getInt(6),
-                exchange = c.getString(7).orEmpty()
-            )
+            return readEntry(c)
         }
     }
 
+    private fun readEntry(c: android.database.Cursor): DictEntry = DictEntry(
+        word = c.getString(0),
+        phonetic = c.getString(1).orEmpty(),
+        translation = c.getString(2).orEmpty(),
+        definition = c.getString(3).orEmpty(),
+        tag = c.getString(4).orEmpty(),
+        oxford = c.getInt(5) == 1,
+        collins = c.getInt(6),
+        exchange = c.getString(7).orEmpty()
+    )
+
     companion object {
         private const val ASSET_ZDB_NAME = "dict.zdb"
-        const val DB_FILE_NAME = "ecdict_grad_v2.db"
-        const val ENTRY_COUNT_LABEL = "44,058 词条（全考研/GRE/雅思/托福/牛津核心）"
+        const val DB_FILE_NAME = "ecdict_ultra_v3.db"
+        val LEGACY_DB_FILES = setOf("ecdict_grad_v1.db", "ecdict_grad_v2.db")
+        const val ENTRY_COUNT_LABEL = "770,611 全量词条（含 36.6 万短语词组 · 考研/GRE/专业全覆盖）"
 
         internal fun extractLemmaRoot(exchange: String): String? {
             if (exchange.isBlank()) return null

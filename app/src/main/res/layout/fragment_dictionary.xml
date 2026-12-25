@@ -99,7 +99,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="内置研究生/考研权威词库"
+                android:text="内置 77 万全量权威离线词库"
                 android:textColor="@color/accent_cyan"
                 android:textSize="15sp"
                 android:textStyle="bold" />
@@ -108,7 +108,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:text="44,058 精选高权威词条 · 100% 覆盖考研、GRE、雅思、托福、六级、牛津3000核心与柯林斯星级词，免联网毫秒秒查。"
+                android:text="770,611 全量词条（含 36.6 万短语词组与 16 万英英释义）· 全面覆盖考研、GRE、雅思、托福、牛津、柯林斯及医学/计算机/学术专业词，免联网毫秒秒查。"
                 android:textColor="@color/text_secondary"
                 android:textSize="12sp" />
 

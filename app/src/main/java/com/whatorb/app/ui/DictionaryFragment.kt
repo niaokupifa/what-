@@ -229,9 +229,9 @@ class DictionaryFragment : Fragment() {
     private fun updateLookupModeDesc() {
         binding.tvLookupModeDesc.text = when (selectedLookupMode) {
             LookupMode.LOCAL_FIRST ->
-                "优先查导入的 MDX → 内置 4.4 万考研/GRE 词库（毫秒秒出），未命中或长句自动走 AI"
+                "优先查导入的 MDX → 内置 77 万全量词库（含短语词组，毫秒秒出），未命中或长句自动走 AI"
             LookupMode.BUILTIN_ONLY ->
-                "纯离线查内置 4.4 万考研/GRE/雅思/托福/牛津核心词库，零流量零等待"
+                "纯离线查内置 770,611 全量权威词库（含 36.6 万词组短语），零流量零等待"
             LookupMode.MDX_ONLY ->
                 "纯离线查你导入的牛津/朗文等 MDX 词典，对话条中仍可一键点 AI 详解"
             LookupMode.AI_ONLY ->

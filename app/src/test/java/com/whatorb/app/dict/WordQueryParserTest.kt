@@ -20,6 +20,8 @@ class WordQueryParserTest {
         assertEquals("serendipity", WordQueryParser.extractLookupTerm("what does serendipity mean?"))
         assertEquals("mitigate", WordQueryParser.extractLookupTerm("define mitigate"))
         assertEquals("pragmatic", WordQueryParser.extractLookupTerm("What is pragmatic?"))
+        assertEquals("artificial intelligence", WordQueryParser.extractLookupTerm("artificial intelligence"))
+        assertEquals("a piece of cake", WordQueryParser.extractLookupTerm("查一下 a piece of cake"))
     }
 
     @Test

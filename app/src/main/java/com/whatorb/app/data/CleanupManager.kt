@@ -80,7 +80,7 @@ object CleanupManager {
 
         context.filesDir.listFiles()?.forEach { file ->
             val name = file.name
-            if (name.endsWith(".tmp") || name == "ecdict_grad_v1.db") {
+            if (name.endsWith(".tmp") || name in BuiltInDictionary.LEGACY_DB_FILES) {
                 val len = file.length()
                 if (file.delete()) freedBytes += len
             }
@@ -112,7 +112,7 @@ object CleanupManager {
             var cacheBytes = dirSize(context.cacheDir)
             context.externalCacheDir?.let { cacheBytes += dirSize(it) }
             context.filesDir.listFiles()?.forEach { f ->
-                if (f.name.endsWith(".tmp") || f.name == "ecdict_grad_v1.db") {
+                if (f.name.endsWith(".tmp") || f.name in BuiltInDictionary.LEGACY_DB_FILES) {
                     cacheBytes += f.length()
                 }
             }

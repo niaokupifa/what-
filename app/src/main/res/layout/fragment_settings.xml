@@ -339,7 +339,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
                 android:lineSpacingExtra="3dp"
-                android:text="版本：v10.2.0（向内坍缩四向扇形轮盘交互版）\n长按悬浮球向内坍缩成能量核并绽放上下左右四个发光玻璃扇形，手指滑到哪格哪格高亮弹出伴随机械震动，松手直达！"
+                android:text="版本：v10.3.0（77 万全量超大容量词库版）\n内置词库由 4.4 万暴涨 17.5 倍至 770,611 全量词条（含 36.6 万短语词组与 16 万英英释义），配合高频覆盖索引，依旧毫秒秒查！"
                 android:textColor="@color/text_secondary"
                 android:textSize="12.5sp" />
         </LinearLayout>
