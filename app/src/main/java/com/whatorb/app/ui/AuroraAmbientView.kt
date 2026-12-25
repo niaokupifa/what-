@@ -41,28 +41,55 @@ class AuroraAmbientView @JvmOverloads constructor(
     private var shader2: RadialGradient? = null
     private var shader3: RadialGradient? = null
 
+    private var isWindowVisible = true
+
     private val animator = ValueAnimator.ofFloat(0f, 1f).apply {
         duration = 1000L
         repeatCount = ValueAnimator.INFINITE
         interpolator = LinearInterpolator()
         addUpdateListener {
             val now = System.nanoTime() / 1_000_000L
-            if (now - lastDrawMs < 33L) return@addUpdateListener
+            if (now - lastDrawMs < 45L) return@addUpdateListener
             lastDrawMs = now
-            phase = (phase + 0.018f) % (2f * PI.toFloat())
+            phase = (phase + 0.022f) % (2f * PI.toFloat())
             invalidate()
+        }
+    }
+
+    private fun syncAnimatorState() {
+        val shouldRun = isAttachedToWindow && isWindowVisible && isShown
+        if (shouldRun) {
+            lastDrawMs = 0L
+            if (!animator.isRunning) {
+                animator.start()
+            } else if (animator.isPaused) {
+                animator.resume()
+            }
+        } else if (animator.isRunning && !animator.isPaused) {
+            animator.pause()
         }
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        lastDrawMs = 0L
-        if (!animator.isRunning) animator.start()
+        isWindowVisible = windowVisibility == VISIBLE
+        syncAnimatorState()
     }
 
     override fun onDetachedFromWindow() {
         animator.cancel()
         super.onDetachedFromWindow()
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        isWindowVisible = visibility == VISIBLE
+        syncAnimatorState()
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        syncAnimatorState()
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {

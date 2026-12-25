@@ -10,9 +10,15 @@
     <color name="accent_pink">#EC4899</color>
     <color name="accent_indigo">#6366F1</color>
 
-    <color name="text_primary">#F8FAFC</color>
-    <color name="text_secondary">#A3B3CE</color>
-    <color name="text_muted">#6B7D9B</color>
+    <color name="text_primary">#F5F0E6</color>
+    <color name="text_secondary">#A6B3CB</color>
+    <color name="text_muted">#70819E</color>
+
+    <!-- Midnight Folio editorial book accents -->
+    <color name="book_gold">#E6C27A</color>
+    <color name="book_gold_rule">#40E6C27A</color>
+    <color name="book_ivory">#F5F0E6</color>
+    <color name="book_rule">#24314D</color>
 
     <color name="status_ok">#34D399</color>
     <color name="status_warn">#FBBF24</color>

@@ -18,10 +18,28 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="词典与 AI 引擎"
-            android:textColor="@color/text_primary"
-            android:textSize="22sp"
+            android:fontFamily="serif"
+            android:letterSpacing="0.16"
+            android:text="FOLIO II  ·  辞海典藏"
+            android:textColor="@color/book_gold"
+            android:textSize="10.5sp"
             android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:fontFamily="serif"
+            android:text="词典与 AI 引擎"
+            android:textColor="@color/book_ivory"
+            android:textSize="25sp"
+            android:textStyle="bold" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="0.8dp"
+            android:layout_marginTop="12dp"
+            android:background="@color/book_gold_rule" />
 
         <!-- Lookup Mode Selector Card -->
         <LinearLayout

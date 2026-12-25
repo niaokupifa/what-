@@ -18,10 +18,28 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="偏好与清理设置"
-            android:textColor="@color/text_primary"
-            android:textSize="22sp"
+            android:fontFamily="serif"
+            android:letterSpacing="0.16"
+            android:text="FOLIO IV  ·  卷轴钤印"
+            android:textColor="@color/book_gold"
+            android:textSize="10.5sp"
             android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:fontFamily="serif"
+            android:text="偏好与清理设置"
+            android:textColor="@color/book_ivory"
+            android:textSize="25sp"
+            android:textStyle="bold" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="0.8dp"
+            android:layout_marginTop="12dp"
+            android:background="@color/book_gold_rule" />
 
         <!-- Floating Orb & Voice Preferences -->
         <LinearLayout
@@ -339,7 +357,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
                 android:lineSpacingExtra="3dp"
-                android:text="版本：v10.4.0（77 万词库 + 可调微调框二次确认版）\n框选识屏画框后支持拖框内平移、拉四角四边改大小，点「✓ 确认识词」再识别；同时内置 770,611 全量词条与长按坍缩四向轮盘！"
+                android:text="版本：v11.0.0（典藏书卷美学 · 多任务零卡顿旗舰版）\n全新 Midnight Folio 书卷排版与居中大光球直启舞台；重构悬浮球低帧节能、息屏零唤醒、进程级内存缓存与 onTrimMemory 自适应瘦身，多应用同开流畅不卡顿！"
                 android:textColor="@color/text_secondary"
                 android:textSize="12.5sp" />
         </LinearLayout>

@@ -11,8 +11,8 @@ android {
         applicationId = "com.whatorb.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 16
-        versionName = "10.4.0"
+        versionCode = 17
+        versionName = "11.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

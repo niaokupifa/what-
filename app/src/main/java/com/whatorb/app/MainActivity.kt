@@ -89,6 +89,14 @@ class MainActivity : AppCompatActivity() {
         outState.putString(STATE_ACTIVE_TAB, activeTabTag)
     }
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+            dictionaryManager.trimMemory()
+            SettingsRepository.trimCache()
+        }
+    }
+
     override fun onDestroy() {
         dictionaryManager.close()
         super.onDestroy()

@@ -8,10 +8,13 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.graphics.Color
@@ -134,6 +137,16 @@ class FloatingOrbService : Service() {
 
     private var tts: TextToSpeech? = null
     private var isTtsReady = false
+    private var screenReceiverRegistered = false
+
+    private val screenStateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                Intent.ACTION_SCREEN_OFF -> orbView?.setAnimationPaused(true)
+                Intent.ACTION_SCREEN_ON -> orbView?.setAnimationPaused(false)
+            }
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -160,7 +173,24 @@ class FloatingOrbService : Service() {
         }
 
         attachOrbOverlay()
+        try {
+            val filter = IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_SCREEN_ON)
+            }
+            registerReceiver(screenStateReceiver, filter)
+            screenReceiverRegistered = true
+        } catch (_: Exception) {
+        }
         _isRunning.value = true
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            dictionaryManager.trimMemory()
+            SettingsRepository.trimCache()
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -230,6 +260,14 @@ class FloatingOrbService : Service() {
         } catch (_: Exception) {
         }
         tts = null
+
+        if (screenReceiverRegistered) {
+            try {
+                unregisterReceiver(screenStateReceiver)
+            } catch (_: Exception) {
+            }
+            screenReceiverRegistered = false
+        }
 
         removeSelectionOverlay()
         hideRadialSectorMenu()
@@ -321,6 +359,7 @@ class FloatingOrbService : Service() {
         val themedContext = ContextThemeWrapper(this, R.style.Theme_WhatOrb)
         val orb = SiriOrbView(themedContext).apply {
             orbTheme = config.orbTheme
+            lowPowerIdle = true
             alpha = config.orbIdleOpacityPercent / 100f
         }
         orbSizePx = dpToPx(config.orbSizeDp + 18)
@@ -381,6 +420,7 @@ class FloatingOrbService : Service() {
         orb.setOnTouchListener { _, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    orb.isInteracting = true
                     downRawX = event.rawX
                     downRawY = event.rawY
                     startX = params.x
@@ -433,13 +473,16 @@ class FloatingOrbService : Service() {
                 }
 
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    orb.isInteracting = false
                     mainHandler.removeCallbacks(longPressRunnable)
                     val chosenSector = radialMenuView?.selectedSector ?: RadialSector.NONE
                     hideRadialSectorMenu()
 
+                    val targetAlpha = if (isChatBarVisible) 1f else config.orbIdleOpacityPercent / 100f
                     orb.animate()
                         .scaleX(1f)
                         .scaleY(1f)
+                        .alpha(targetAlpha)
                         .setDuration(180L)
                         .setInterpolator(android.view.animation.OvershootInterpolator(1.4f))
                         .start()

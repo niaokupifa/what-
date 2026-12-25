@@ -277,6 +277,13 @@ class DictionaryManager(private val context: Context) {
         return uri.lastPathSegment?.substringAfterLast('/')
     }
 
+    fun trimMemory() {
+        synchronized(mdxLock) {
+            cachedMdxReader = null
+            cachedMdxPath = ""
+        }
+    }
+
     fun close() {
         builtIn.close()
         synchronized(mdxLock) {

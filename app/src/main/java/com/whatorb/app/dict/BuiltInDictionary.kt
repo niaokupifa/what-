@@ -39,7 +39,7 @@ class BuiltInDictionary(private val context: Context) {
             val opened = SQLiteDatabase.openDatabase(
                 dbFile.absolutePath,
                 null,
-                SQLiteDatabase.OPEN_READONLY
+                SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS
             )
             db = opened
             return opened

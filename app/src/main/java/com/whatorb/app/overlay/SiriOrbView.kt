@@ -57,6 +57,25 @@ class SiriOrbView @JvmOverloads constructor(
             }
         }
 
+    /**
+     * When true (used by desktop floating orb over games/video/apps), IDLE breathing drops to a
+     * whisper-light ~9fps to slash SurfaceFlinger recompositions, snapping instantly to 60fps
+     * whenever [isInteracting] is true or [orbState] leaves IDLE.
+     */
+    var lowPowerIdle: Boolean = false
+
+    var isInteracting: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                lastDrawMs = 0L
+                if (value) invalidate()
+            }
+        }
+
+    private var manuallyPaused = false
+    private var isWindowVisible = true
+
     private var phase = 0f
     private var targetAmplitude = 0f
     private var smoothedAmplitude = 0f
@@ -105,12 +124,15 @@ class SiriOrbView @JvmOverloads constructor(
         interpolator = LinearInterpolator()
         addUpdateListener {
             val now = System.nanoTime() / 1_000_000L
-            // Gentle 30fps throttle in IDLE to minimize CPU/battery usage over other apps; full 60fps when active
-            val minFrameIntervalMs = if (orbState == OrbState.IDLE) 33L else 14L
+            val minFrameIntervalMs = when {
+                isInteracting || orbState != OrbState.IDLE -> 14L
+                lowPowerIdle -> 110L
+                else -> 36L
+            }
             if (now - lastDrawMs < minFrameIntervalMs) return@addUpdateListener
             lastDrawMs = now
 
-            val dt = if (lastFrameTimeMs == 0L) 16f else (now - lastFrameTimeMs).coerceIn(1L, 64L).toFloat()
+            val dt = if (lastFrameTimeMs == 0L) 16f else (now - lastFrameTimeMs).coerceIn(1L, 120L).toFloat()
             lastFrameTimeMs = now
 
             val speed = when (orbState) {
@@ -130,13 +152,33 @@ class SiriOrbView @JvmOverloads constructor(
         targetAmplitude = normalizedLevel.coerceIn(0f, 1f)
     }
 
+    fun setAnimationPaused(paused: Boolean) {
+        if (manuallyPaused == paused) return
+        manuallyPaused = paused
+        syncAnimatorState()
+    }
+
+    private fun syncAnimatorState() {
+        val shouldRun = isAttachedToWindow && isWindowVisible && isShown && !manuallyPaused
+        if (shouldRun) {
+            lastFrameTimeMs = 0L
+            lastDrawMs = 0L
+            if (!animator.isRunning) {
+                animator.start()
+            } else if (animator.isPaused) {
+                animator.resume()
+            }
+        } else {
+            if (animator.isRunning && !animator.isPaused) {
+                animator.pause()
+            }
+        }
+    }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        lastFrameTimeMs = 0L
-        lastDrawMs = 0L
-        if (!animator.isRunning) {
-            animator.start()
-        }
+        isWindowVisible = windowVisibility == VISIBLE
+        syncAnimatorState()
     }
 
     override fun onDetachedFromWindow() {
@@ -144,10 +186,29 @@ class SiriOrbView @JvmOverloads constructor(
         super.onDetachedFromWindow()
     }
 
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        isWindowVisible = visibility == VISIBLE
+        syncAnimatorState()
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        syncAnimatorState()
+    }
+
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         rebuildShaders(w.toFloat(), h.toFloat())
     }
+
+    private class ThemePalette(
+        val sweepColors: IntArray,
+        val haloInner: Int,
+        val haloMid: Int,
+        val lobe1Color: Int,
+        val lobe2Color: Int
+    )
 
     private fun rebuildShaders(w: Float, h: Float) {
         val cx = w / 2f
@@ -155,8 +216,8 @@ class SiriOrbView @JvmOverloads constructor(
         val maxR = min(w, h) / 2f
         if (maxR <= 0f) return
 
-        val (sweepColors, haloInner, haloMid, lobe1Color, lobe2Color) = when (orbTheme) {
-            com.whatorb.app.data.OrbTheme.CYBER -> listOf(
+        val palette = when (orbTheme) {
+            com.whatorb.app.data.OrbTheme.CYBER -> ThemePalette(
                 intArrayOf(
                     Color.parseColor("#10B981"),
                     Color.parseColor("#06B6D4"),
@@ -169,7 +230,7 @@ class SiriOrbView @JvmOverloads constructor(
                 Color.parseColor("#8810B981"),
                 Color.parseColor("#8806B6D4")
             )
-            com.whatorb.app.data.OrbTheme.SUNSET -> listOf(
+            com.whatorb.app.data.OrbTheme.SUNSET -> ThemePalette(
                 intArrayOf(
                     Color.parseColor("#F59E0B"),
                     Color.parseColor("#F97316"),
@@ -182,7 +243,7 @@ class SiriOrbView @JvmOverloads constructor(
                 Color.parseColor("#88F59E0B"),
                 Color.parseColor("#88EC4899")
             )
-            com.whatorb.app.data.OrbTheme.INK -> listOf(
+            com.whatorb.app.data.OrbTheme.INK -> ThemePalette(
                 intArrayOf(
                     Color.parseColor("#94A3B8"),
                     Color.parseColor("#64748B"),
@@ -195,7 +256,7 @@ class SiriOrbView @JvmOverloads constructor(
                 Color.parseColor("#6694A3B8"),
                 Color.parseColor("#6638BDF8")
             )
-            com.whatorb.app.data.OrbTheme.AURORA -> listOf(
+            com.whatorb.app.data.OrbTheme.AURORA -> ThemePalette(
                 intArrayOf(
                     Color.parseColor("#38BDF8"),
                     Color.parseColor("#6366F1"),
@@ -213,7 +274,7 @@ class SiriOrbView @JvmOverloads constructor(
         sweepShader = SweepGradient(
             cx,
             cy,
-            sweepColors as IntArray,
+            palette.sweepColors,
             floatArrayOf(0f, 0.25f, 0.55f, 0.8f, 1f)
         )
         plasmaPaint.shader = sweepShader
@@ -223,7 +284,7 @@ class SiriOrbView @JvmOverloads constructor(
             cx,
             cy,
             maxR,
-            intArrayOf(haloInner as Int, haloMid as Int, Color.TRANSPARENT),
+            intArrayOf(palette.haloInner, palette.haloMid, Color.TRANSPARENT),
             floatArrayOf(0.45f, 0.78f, 1f),
             Shader.TileMode.CLAMP
         )
@@ -234,7 +295,7 @@ class SiriOrbView @JvmOverloads constructor(
             0f,
             0f,
             lobeBaseR,
-            lobe1Color as Int,
+            palette.lobe1Color,
             Color.TRANSPARENT,
             Shader.TileMode.CLAMP
         )
@@ -244,7 +305,7 @@ class SiriOrbView @JvmOverloads constructor(
             0f,
             0f,
             lobeBaseR,
-            lobe2Color as Int,
+            palette.lobe2Color,
             Color.TRANSPARENT,
             Shader.TileMode.CLAMP
         )

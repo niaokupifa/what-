@@ -29,6 +29,7 @@ class HomeFragment : Fragment() {
     private val binding get() = _binding!!
     private val aiClient = AiDictionaryClient()
     private var quickSearchJob: Job? = null
+    private var suggestJob: Job? = null
 
     private val host: MainActivity
         get() = requireActivity() as MainActivity
@@ -45,16 +46,17 @@ class HomeFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        var demoIdx = 0
-        val states = listOf(OrbState.IDLE, OrbState.LISTENING, OrbState.THINKING, OrbState.ANSWERING)
-        binding.previewOrb.setOnClickListener {
-            demoIdx = (demoIdx + 1) % states.size
-            val next = states[demoIdx]
-            binding.previewOrb.orbState = next
-            binding.previewOrb.setAudioLevel(if (next == OrbState.LISTENING) 0.72f else 0f)
+        // Tapping either the giant centerpiece orb or the prominent CTA launches/stops the floating orb
+        binding.previewOrb.setOnClickListener { orb ->
+            orb.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK)
+            orb.animate().scaleX(0.92f).scaleY(0.92f).setDuration(80L).withEndAction {
+                orb.animate().scaleX(1f).scaleY(1f).setDuration(140L).start()
+            }.start()
+            host.toggleFloatingOrb()
         }
 
-        binding.btnToggleOrb.setOnClickListener {
+        binding.btnToggleOrb.setOnClickListener { btn ->
+            btn.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK)
             host.toggleFloatingOrb()
         }
 
@@ -103,12 +105,14 @@ class HomeFragment : Fragment() {
         binding.etQuickSearch.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                suggestJob?.cancel()
                 val input = s?.toString()?.trim().orEmpty()
-                if (input.length < 2 || input.contains(' ')) {
+                if (input.length < 2) {
                     binding.suggestionList.visibility = View.GONE
                     return
                 }
-                viewLifecycleOwner.lifecycleScope.launch {
+                suggestJob = viewLifecycleOwner.lifecycleScope.launch {
+                    kotlinx.coroutines.delay(80L)
                     val suggestions = host.dictionaryManager.suggestPrefix(input, limit = 5)
                     val b = _binding ?: return@launch
                     b.suggestionList.removeAllViews()
@@ -123,7 +127,7 @@ class HomeFragment : Fragment() {
                             text = "$word  ·  $gloss"
                             setTextColor(ctx.getColor(R.color.text_secondary))
                             textSize = 12.5f
-                            setPadding(16, 12, 16, 12)
+                            setPadding(24, 14, 24, 14)
                             setOnClickListener {
                                 b.etQuickSearch.setText(word)
                                 b.etQuickSearch.setSelection(word.length)
@@ -228,16 +232,18 @@ class HomeFragment : Fragment() {
     private fun updateOrbUi(running: Boolean) {
         val ctx = context ?: return
         if (running) {
-            binding.tvOrbStatus.text = "悬浮球已开启 · 切回桌面即可使用"
+            binding.tvOrbStatus.text = "词灵已悬于桌面 · 切回任意应用即可使用"
             binding.tvOrbStatus.setTextColor(ctx.getColor(R.color.status_ok))
-            binding.btnToggleOrb.text = "关闭悬浮球"
-            binding.btnToggleOrb.setBackgroundColor(ctx.getColor(R.color.bg_surface_elevated))
+            binding.btnToggleOrb.text = "●  悬浮词灵运行中 · 点击收起"
+            binding.btnToggleOrb.setTextColor(ctx.getColor(R.color.status_ok))
+            binding.btnToggleOrb.setBackgroundResource(R.drawable.bg_folio_cta_running)
             binding.previewOrb.orbState = OrbState.ANSWERING
         } else {
-            binding.tvOrbStatus.text = "悬浮球未开启 · 点击下方按钮启动"
+            binding.tvOrbStatus.text = "词灵静候书页间 · 一键召唤至桌面"
             binding.tvOrbStatus.setTextColor(ctx.getColor(R.color.text_secondary))
-            binding.btnToggleOrb.text = "开启桌面悬浮球"
-            binding.btnToggleOrb.setBackgroundColor(ctx.getColor(R.color.accent_violet))
+            binding.btnToggleOrb.text = "✦  启动桌面悬浮词灵"
+            binding.btnToggleOrb.setTextColor(ctx.getColor(R.color.book_ivory))
+            binding.btnToggleOrb.setBackgroundResource(R.drawable.bg_folio_cta)
             binding.previewOrb.orbState = OrbState.IDLE
         }
     }

@@ -11,74 +11,105 @@ class SettingsRepository(context: Context) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     fun loadConfig(): AiConfig {
-        val provider = AiProvider.fromId(prefs.getString(KEY_PROVIDER, AiProvider.DEEPSEEK.id))
-        val apiKey = prefs.getString(KEY_API_KEY, "") ?: ""
-        val baseUrl = prefs.getString(KEY_BASE_URL, provider.defaultBaseUrl)
-            ?.takeIf { it.isNotBlank() } ?: provider.defaultBaseUrl
-        val model = prefs.getString(KEY_MODEL, provider.defaultModel)
-            ?.takeIf { it.isNotBlank() } ?: provider.defaultModel
-        val speechLang = prefs.getString(KEY_SPEECH_LANG, "zh-CN") ?: "zh-CN"
-        val autoSpeak = prefs.getBoolean(KEY_AUTO_SPEAK, false)
-        val orbSizeDp = prefs.getInt(KEY_ORB_SIZE_DP, 58).coerceIn(46, 76)
-        val orbTheme = OrbTheme.fromId(prefs.getString(KEY_ORB_THEME, OrbTheme.AURORA.id))
-        val orbOpacity = prefs.getInt(KEY_ORB_OPACITY, 88).coerceIn(40, 100)
-        val lookupMode = LookupMode.fromId(prefs.getString(KEY_LOOKUP_MODE, LookupMode.LOCAL_FIRST.id))
-        val showEnglishDef = prefs.getBoolean(KEY_SHOW_EN_DEF, true)
-        val mdxFilePath = prefs.getString(KEY_MDX_PATH, "") ?: ""
-        val mdxTitle = prefs.getString(KEY_MDX_TITLE, "") ?: ""
-        val mdxEntryCount = prefs.getLong(KEY_MDX_COUNT, 0L)
-        val retentionDays = prefs.getInt(KEY_RETENTION_DAYS, 7).coerceAtLeast(0)
-        val lastCleanup = prefs.getLong(KEY_LAST_CLEANUP, 0L)
+        cachedConfig?.let { return it }
+        synchronized(cacheLock) {
+            cachedConfig?.let { return it }
+            val provider = AiProvider.fromId(prefs.getString(KEY_PROVIDER, AiProvider.DEEPSEEK.id))
+            val apiKey = prefs.getString(KEY_API_KEY, "") ?: ""
+            val baseUrl = prefs.getString(KEY_BASE_URL, provider.defaultBaseUrl)
+                ?.takeIf { it.isNotBlank() } ?: provider.defaultBaseUrl
+            val model = prefs.getString(KEY_MODEL, provider.defaultModel)
+                ?.takeIf { it.isNotBlank() } ?: provider.defaultModel
+            val speechLang = prefs.getString(KEY_SPEECH_LANG, "zh-CN") ?: "zh-CN"
+            val autoSpeak = prefs.getBoolean(KEY_AUTO_SPEAK, false)
+            val orbSizeDp = prefs.getInt(KEY_ORB_SIZE_DP, 58).coerceIn(46, 76)
+            val orbTheme = OrbTheme.fromId(prefs.getString(KEY_ORB_THEME, OrbTheme.AURORA.id))
+            val orbOpacity = prefs.getInt(KEY_ORB_OPACITY, 88).coerceIn(40, 100)
+            val lookupMode = LookupMode.fromId(prefs.getString(KEY_LOOKUP_MODE, LookupMode.LOCAL_FIRST.id))
+            val showEnglishDef = prefs.getBoolean(KEY_SHOW_EN_DEF, true)
+            val mdxFilePath = prefs.getString(KEY_MDX_PATH, "") ?: ""
+            val mdxTitle = prefs.getString(KEY_MDX_TITLE, "") ?: ""
+            val mdxEntryCount = prefs.getLong(KEY_MDX_COUNT, 0L)
+            val retentionDays = prefs.getInt(KEY_RETENTION_DAYS, 7).coerceAtLeast(0)
+            val lastCleanup = prefs.getLong(KEY_LAST_CLEANUP, 0L)
 
-        return AiConfig(
-            provider = provider,
-            apiKey = apiKey,
-            baseUrl = baseUrl,
-            model = model,
-            speechLanguage = speechLang,
-            autoSpeak = autoSpeak,
-            orbSizeDp = orbSizeDp,
-            orbTheme = orbTheme,
-            orbIdleOpacityPercent = orbOpacity,
-            lookupMode = lookupMode,
-            showEnglishDef = showEnglishDef,
-            mdxFilePath = mdxFilePath,
-            mdxTitle = mdxTitle,
-            mdxEntryCount = mdxEntryCount,
-            historyRetentionDays = retentionDays,
-            lastCleanupTimestamp = lastCleanup
-        )
+            val loaded = AiConfig(
+                provider = provider,
+                apiKey = apiKey,
+                baseUrl = baseUrl,
+                model = model,
+                speechLanguage = speechLang,
+                autoSpeak = autoSpeak,
+                orbSizeDp = orbSizeDp,
+                orbTheme = orbTheme,
+                orbIdleOpacityPercent = orbOpacity,
+                lookupMode = lookupMode,
+                showEnglishDef = showEnglishDef,
+                mdxFilePath = mdxFilePath,
+                mdxTitle = mdxTitle,
+                mdxEntryCount = mdxEntryCount,
+                historyRetentionDays = retentionDays,
+                lastCleanupTimestamp = lastCleanup
+            )
+            cachedConfig = loaded
+            return loaded
+        }
     }
 
     fun saveConfig(config: AiConfig) {
+        val normalized = config.copy(
+            apiKey = config.apiKey.trim(),
+            baseUrl = config.baseUrl.trim(),
+            model = config.model.trim(),
+            orbSizeDp = config.orbSizeDp.coerceIn(46, 76),
+            orbIdleOpacityPercent = config.orbIdleOpacityPercent.coerceIn(40, 100),
+            historyRetentionDays = config.historyRetentionDays.coerceAtLeast(0)
+        )
+        synchronized(cacheLock) {
+            cachedConfig = normalized
+        }
         prefs.edit()
-            .putString(KEY_PROVIDER, config.provider.id)
-            .putString(KEY_API_KEY, config.apiKey.trim())
-            .putString(KEY_BASE_URL, config.baseUrl.trim())
-            .putString(KEY_MODEL, config.model.trim())
-            .putString(KEY_SPEECH_LANG, config.speechLanguage)
-            .putBoolean(KEY_AUTO_SPEAK, config.autoSpeak)
-            .putInt(KEY_ORB_SIZE_DP, config.orbSizeDp.coerceIn(46, 76))
-            .putString(KEY_ORB_THEME, config.orbTheme.id)
-            .putInt(KEY_ORB_OPACITY, config.orbIdleOpacityPercent.coerceIn(40, 100))
-            .putString(KEY_LOOKUP_MODE, config.lookupMode.id)
-            .putBoolean(KEY_SHOW_EN_DEF, config.showEnglishDef)
-            .putString(KEY_MDX_PATH, config.mdxFilePath)
-            .putString(KEY_MDX_TITLE, config.mdxTitle)
-            .putLong(KEY_MDX_COUNT, config.mdxEntryCount)
-            .putInt(KEY_RETENTION_DAYS, config.historyRetentionDays.coerceAtLeast(0))
+            .putString(KEY_PROVIDER, normalized.provider.id)
+            .putString(KEY_API_KEY, normalized.apiKey)
+            .putString(KEY_BASE_URL, normalized.baseUrl)
+            .putString(KEY_MODEL, normalized.model)
+            .putString(KEY_SPEECH_LANG, normalized.speechLanguage)
+            .putBoolean(KEY_AUTO_SPEAK, normalized.autoSpeak)
+            .putInt(KEY_ORB_SIZE_DP, normalized.orbSizeDp)
+            .putString(KEY_ORB_THEME, normalized.orbTheme.id)
+            .putInt(KEY_ORB_OPACITY, normalized.orbIdleOpacityPercent)
+            .putString(KEY_LOOKUP_MODE, normalized.lookupMode.id)
+            .putBoolean(KEY_SHOW_EN_DEF, normalized.showEnglishDef)
+            .putString(KEY_MDX_PATH, normalized.mdxFilePath)
+            .putString(KEY_MDX_TITLE, normalized.mdxTitle)
+            .putLong(KEY_MDX_COUNT, normalized.mdxEntryCount)
+            .putInt(KEY_RETENTION_DAYS, normalized.historyRetentionDays)
             .apply()
     }
 
     fun saveRetentionDays(days: Int) {
-        prefs.edit().putInt(KEY_RETENTION_DAYS, days.coerceAtLeast(0)).apply()
+        val safeDays = days.coerceAtLeast(0)
+        synchronized(cacheLock) {
+            cachedConfig = cachedConfig?.copy(historyRetentionDays = safeDays)
+        }
+        prefs.edit().putInt(KEY_RETENTION_DAYS, safeDays).apply()
     }
 
     fun saveLastCleanupTimestamp(timestamp: Long) {
+        synchronized(cacheLock) {
+            cachedConfig = cachedConfig?.copy(lastCleanupTimestamp = timestamp)
+        }
         prefs.edit().putLong(KEY_LAST_CLEANUP, timestamp).apply()
     }
 
     fun saveMdxInfo(filePath: String, title: String, entryCount: Long) {
+        synchronized(cacheLock) {
+            cachedConfig = cachedConfig?.copy(
+                mdxFilePath = filePath,
+                mdxTitle = title,
+                mdxEntryCount = entryCount
+            )
+        }
         prefs.edit()
             .putString(KEY_MDX_PATH, filePath)
             .putString(KEY_MDX_TITLE, title)
@@ -87,6 +118,9 @@ class SettingsRepository(context: Context) {
     }
 
     fun clearMdxInfo() {
+        synchronized(cacheLock) {
+            cachedConfig = cachedConfig?.copy(mdxFilePath = "", mdxTitle = "", mdxEntryCount = 0L)
+        }
         prefs.edit()
             .remove(KEY_MDX_PATH)
             .remove(KEY_MDX_TITLE)
@@ -108,35 +142,48 @@ class SettingsRepository(context: Context) {
     }
 
     fun loadHistory(): List<WordHistoryItem> {
-        val raw = prefs.getString(KEY_HISTORY, null) ?: return emptyList()
-        return try {
-            val array = JSONArray(raw)
-            buildList {
-                for (i in 0 until array.length()) {
-                    val obj = array.getJSONObject(i)
-                    add(
-                        WordHistoryItem(
-                            id = obj.optLong("id", i.toLong()),
-                            query = obj.optString("query"),
-                            answer = obj.optString("answer"),
-                            timestamp = obj.optLong("timestamp", 0L),
-                            starred = obj.optBoolean("starred", false),
-                            repetitions = obj.optInt("repetitions", 0),
-                            intervalDays = obj.optInt("intervalDays", 0),
-                            easeFactor = obj.optDouble("easeFactor", 2.5).toFloat(),
-                            nextReviewAt = obj.optLong("nextReviewAt", 0L),
-                            reviewCount = obj.optInt("reviewCount", 0)
-                        )
-                    )
+        cachedHistory?.let { return it }
+        synchronized(cacheLock) {
+            cachedHistory?.let { return it }
+            val raw = prefs.getString(KEY_HISTORY, null)
+            val parsed = if (raw == null) {
+                emptyList()
+            } else {
+                try {
+                    val array = JSONArray(raw)
+                    buildList(array.length()) {
+                        for (i in 0 until array.length()) {
+                            val obj = array.getJSONObject(i)
+                            add(
+                                WordHistoryItem(
+                                    id = obj.optLong("id", i.toLong()),
+                                    query = obj.optString("query"),
+                                    answer = obj.optString("answer"),
+                                    timestamp = obj.optLong("timestamp", 0L),
+                                    starred = obj.optBoolean("starred", false),
+                                    repetitions = obj.optInt("repetitions", 0),
+                                    intervalDays = obj.optInt("intervalDays", 0),
+                                    easeFactor = obj.optDouble("easeFactor", 2.5).toFloat(),
+                                    nextReviewAt = obj.optLong("nextReviewAt", 0L),
+                                    reviewCount = obj.optInt("reviewCount", 0)
+                                )
+                            )
+                        }
+                    }
+                } catch (_: Exception) {
+                    emptyList()
                 }
             }
-        } catch (_: Exception) {
-            emptyList()
+            cachedHistory = parsed
+            return parsed
         }
     }
 
     fun saveHistory(items: List<WordHistoryItem>) {
         val capped = items.take(MAX_HISTORY_ITEMS)
+        synchronized(cacheLock) {
+            cachedHistory = capped
+        }
         val jsonArray = JSONArray()
         capped.forEach { item ->
             jsonArray.put(
@@ -218,10 +265,24 @@ class SettingsRepository(context: Context) {
     }
 
     fun clearHistory() {
+        synchronized(cacheLock) {
+            cachedHistory = emptyList()
+        }
         prefs.edit().remove(KEY_HISTORY).apply()
     }
 
     companion object {
+        private val cacheLock = Any()
+        @Volatile
+        private var cachedConfig: AiConfig? = null
+        @Volatile
+        private var cachedHistory: List<WordHistoryItem>? = null
+
+        fun trimCache() {
+            synchronized(cacheLock) {
+                cachedHistory = null
+            }
+        }
         private const val PREFS_NAME = "what_orb_prefs"
         private const val KEY_PROVIDER = "ai_provider"
         private const val KEY_API_KEY = "ai_api_key"
