@@ -13,15 +13,15 @@
 
 <br />
 
-[![Latest Release](https://img.shields.io/badge/Latest-v10.3.0-38BDF8?style=for-the-badge&logo=github&logoColor=white)](https://github.com/niaokupifa/what-/releases/tag/v10.3.0)
-[![Android](https://img.shields.io/badge/Android-9.0%2B-34D399?style=for-the-badge&logo=android&logoColor=white)](https://github.com/niaokupifa/what-/blob/main/releases/WhatOrb-v10.3.0.apk)
+[![Latest Release](https://img.shields.io/badge/Latest-v10.4.0-38BDF8?style=for-the-badge&logo=github&logoColor=white)](https://github.com/niaokupifa/what-/releases/tag/v10.4.0)
+[![Android](https://img.shields.io/badge/Android-9.0%2B-34D399?style=for-the-badge&logo=android&logoColor=white)](https://github.com/niaokupifa/what-/blob/main/releases/WhatOrb-v10.4.0.apk)
 [![Offline Dict](https://img.shields.io/badge/全量离线词库-770%2C611%20词-8B5CF6?style=for-the-badge&logo=bookstack&logoColor=white)](#-核心黑科技一览)
 [![Kotlin](https://img.shields.io/badge/Native-Kotlin-EC4899?style=for-the-badge&logo=kotlin&logoColor=white)](#-技术架构一览)
 
 <br />
 
-<a href="https://github.com/niaokupifa/what-/blob/main/releases/WhatOrb-v10.3.0.apk">
-  <img src="https://img.shields.io/badge/%E2%AC%87%EF%B8%8F_%E7%AB%8B%E5%8D%B3%E4%B8%8B%E8%BD%BD_v10.3.0_APK-0EA5E9?style=for-the-badge" height="38" alt="立即下载 v10.3.0 APK" />
+<a href="https://github.com/niaokupifa/what-/blob/main/releases/WhatOrb-v10.4.0.apk">
+  <img src="https://img.shields.io/badge/%E2%AC%87%EF%B8%8F_%E7%AB%8B%E5%8D%B3%E4%B8%8B%E8%BD%BD_v10.4.0_APK-0EA5E9?style=for-the-badge" height="38" alt="立即下载 v10.4.0 APK" />
 </a>
 &nbsp;&nbsp;
 <a href="https://github.com/niaokupifa/what-/releases">
@@ -32,7 +32,7 @@
 
 > 💡 **为什么做 What? 悬浮词灵？**
 > 读英文论文、刷外网帖子、看双语剧、打外服游戏时，遇到生词还要切出去打开词典再切回来，思路早就断了。
-> **What? 悬浮词灵**把 Siri 级流体光球放上你的手机桌面——**点一下语音问词，长按坍缩四向盲操，划框识屏一秒出释义**，离线内置 **77 万全量权威词库**毫秒响应，连网还能接 DeepSeek / Gemini / OpenAI 精讲长难句。
+> **What? 悬浮词灵**把 Siri 级流体光球放上你的手机桌面——**点一下语音问词，长按坍缩四向盲操，划框微调二次确认一秒识屏**，离线内置 **77 万全量权威词库**毫秒响应，连网还能接 DeepSeek / Gemini / OpenAI 精讲长难句。
 
 </div>
 
@@ -53,8 +53,8 @@
       <p>长按悬浮球 <code>0.3s</code>，能量球向内坍缩聚能，四周绽放 <strong>上 / 下 / 左 / 右</strong> 四个磨砂发光扇形。手指不抬滑向任意方向，对应扇区实时鼓出高亮并触发干脆段落震动，松手直达核心功能。</p>
     </td>
     <td width="50%" valign="top">
-      <h3>🦅 鹰眼框选识屏 · 告别反复授权</h3>
-      <p>长按右滑直接拉起透明取词框，框住屏幕上任意英文（图片 / 游戏 / PDF 皆可），端侧离线 <strong>ML Kit OCR</strong> 瞬间提词。支持 <strong>Android 11+ 无障碍一次开启永久免弹窗</strong>，一框多词点选胶囊秒查。</p>
+      <h3>🦅 鹰眼可调微调框 · 二次确认免弹窗 OCR</h3>
+      <p>长按右滑拉起透明取词框，画完后可<strong>拖动框内平移位置</strong>、<strong>拉四角四边自由改大小</strong>，点浮条「<strong>✓ 确认识词</strong>」再精准识别；配合 Android 11+ 无障碍<strong>一次开启永久零弹窗</strong>，一框多词胶囊秒查。</p>
     </td>
   </tr>
   <tr>
@@ -106,12 +106,12 @@
 ## ⚡ 30 秒上手指南（发给朋友直接照着装）
 
 1. **下载安装 APK**
-   - 👉 打开 [WhatOrb-v10.3.0.apk 下载页](https://github.com/niaokupifa/what-/blob/main/releases/WhatOrb-v10.3.0.apk)，点击右上角 **Download** 按钮下载安装（Android 9.0 及以上可用，内置完整 77 万离线词库）。
-   - 若偏好直链下载：[Raw 直链下载](https://github.com/niaokupifa/what-/raw/main/releases/WhatOrb-v10.3.0.apk)。
+   - 👉 打开 [WhatOrb-v10.4.0.apk 下载页](https://github.com/niaokupifa/what-/blob/main/releases/WhatOrb-v10.4.0.apk)，点击右上角 **Download** 按钮下载安装（Android 9.0 及以上可用，内置完整 77 万离线词库）。
+   - 若偏好直链下载：[Raw 直链下载](https://github.com/niaokupifa/what-/raw/main/releases/WhatOrb-v10.4.0.apk)。
 2. **开启悬浮球**
    - 打开 **What? 悬浮词灵** → 授予「显示在其他应用上层」权限 → 点击开启桌面悬浮词灵，即可随时拖动到屏幕任意角落。
 3. **解锁两大进阶体验（可选）**
-   - 🦅 **永久免弹窗框选识屏**：在「设置」页开启一次「鹰眼无障碍识屏」（Android 11+），之后每次长按右滑框选查词**零系统弹窗**，丝滑直出结果。
+   - 🦅 **永久免弹窗框选识屏**：在「设置」页开启一次「鹰眼无障碍识屏」（Android 11+），之后每次长按右滑框选查词**零系统弹窗**，画完框可拖位置、改大小，点「✓ 确认识词」丝滑出结果。
    - 🤖 **接入 AI 深度精讲**：不填任何 Key 即可完整离线查 **770,611** 词条（含 36.6 万短语词组）；在「设置」中填入你的 DeepSeek / Gemini / OpenAI / 自定义兼容接口 Key，还可解锁流式 AI 语境精讲与长难句深度剖析。
 
 ---
@@ -122,7 +122,7 @@
 flowchart LR
     subgraph Entry["全场景极速入口"]
         A["🌀 极光悬浮球 & 四向坍缩轮盘"]
-        B["🦅 鹰眼框选 OCR<br/>Accessibility / MediaProjection + ML Kit"]
+        B["🦅 鹰眼可调微调框 OCR<br/>二次确认 + Accessibility / MediaProjection + ML Kit"]
         C["⚡ 系统划词菜单 PROCESS_TEXT<br/>& 控制中心磁贴"]
     end
 
@@ -150,13 +150,14 @@ flowchart LR
 
 ---
 
-## 🕰️ 15 个版本进化史（每版独立备份可回溯）
+## 🕰️ 16 个版本进化史（每版独立备份可回溯）
 
-从最初的一个桌面悬浮小点，一路打磨到内置 **77 万全量词库**、拥有极光玻璃 UI、四向坍缩轮盘与无障碍免弹窗 OCR 的完全体，每一个里程碑版本均保留独立的 Git 备份分支与可安装 APK：
+从最初的一个桌面悬浮小点，一路打磨到内置 **77 万全量词库**、拥有极光玻璃 UI、四向坍缩轮盘与可微调二次确认无障碍 OCR 的完全体，每一个里程碑版本均保留独立的 Git 备份分支与可安装 APK：
 
 | 版本 | 里程碑亮点 | 备份分支 | APK 安装包 |
 |---|---|---|---|
-| **v10.3.0** 🔥 | **77 万全量超大容量词库版**：词库暴涨 **17.5 倍**至 **770,611** 条（含 36.6 万词组短语 + 16 万英英）+ 高频覆盖索引毫秒查 | `backup/v10.3.0` | [下载 v10.3.0](releases/WhatOrb-v10.3.0.apk) |
+| **v10.4.0** 🔥 | **鹰眼可调微调框 + 二次确认版**：画框后可拖框内平移、拉四角四边改大小，极光浮条点「✓ 确认识词 / ↺ 重框 / ✕ 取消」 | `backup/v10.4.0` | [下载 v10.4.0](releases/WhatOrb-v10.4.0.apk) |
+| **v10.3.0** | **77 万全量超大容量词库版**：词库暴涨 **17.5 倍**至 **770,611** 条（含 36.6 万词组短语 + 16 万英英）+ 高频覆盖索引毫秒查 | `backup/v10.3.0` | [下载 v10.3.0](releases/WhatOrb-v10.3.0.apk) |
 | **v10.2.0** | **向内坍缩四向扇形轮盘版**：长按聚能坍缩 + 4 扇区实时鼓出高亮 + 段落震动 + 贴边内移 | `backup/v10.2.0` | [下载 v10.2.0](releases/WhatOrb-v10.2.0.apk) |
 | **v10.1.0** | **鹰眼无障碍免授权识屏版**：Android 11+ `AccessibilityService` 一次配置永久零弹窗 + 持久虚拟屏兜底 | `backup/v10.1.0` | [下载 v10.1.0](releases/WhatOrb-v10.1.0.apk) |
 | **v10.0.0** | **终极极光旗舰版**：Aurora Glass UI 全面焕新 + 一框多词点选胶囊 + 下拉控制中心磁贴 | `backup/v10.0.0` | [下载 v10.0.0](releases/WhatOrb-v10.0.0.apk) |

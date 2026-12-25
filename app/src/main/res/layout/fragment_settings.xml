@@ -339,7 +339,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
                 android:lineSpacingExtra="3dp"
-                android:text="版本：v10.3.0（77 万全量超大容量词库版）\n内置词库由 4.4 万暴涨 17.5 倍至 770,611 全量词条（含 36.6 万短语词组与 16 万英英释义），配合高频覆盖索引，依旧毫秒秒查！"
+                android:text="版本：v10.4.0（77 万词库 + 可调微调框二次确认版）\n框选识屏画框后支持拖框内平移、拉四角四边改大小，点「✓ 确认识词」再识别；同时内置 770,611 全量词条与长按坍缩四向轮盘！"
                 android:textColor="@color/text_secondary"
                 android:textSize="12.5sp" />
         </LinearLayout>
