@@ -1,29 +1,202 @@
-# What? 悬浮词灵（Android · v10.0.0 终极极光旗舰版）
+<div align="center">
 
-一款为手机端打造的 **Aurora Glass 极光玻璃态全场景查词中枢**，历经 10 个独立备份版本持续进化，兼顾**毫秒级离线权威查词、长按右滑框选识屏、系统全局划词菜单与多模型 AI 深度解析**。
+<img src="docs/assets/hero-banner.jpg" alt="What? 悬浮词灵 — Aurora Floating Dictionary" width="100%" />
 
-## 全版本演进与独立备份分支
+<br />
+<br />
 
-| 版本 | 核心定位 | 备份分支 | 安装包 |
+# ✨ What? 悬浮词灵 (`WhatOrb`)
+
+### 指尖悬浮，万物可查 —— 装在手机桌面上的极光 AI 词灵
+
+<sub>不切 App · 不打断阅读 · 毫秒离线查词 · 框选识屏免反复授权 · 原生 Android Kotlin</sub>
+
+<br />
+
+[![Latest Release](https://img.shields.io/badge/Latest-v10.2.0-38BDF8?style=for-the-badge&logo=github&logoColor=white)](https://github.com/niaokupifa/what-/releases/tag/v10.2.0)
+[![Android](https://img.shields.io/badge/Android-9.0%2B-34D399?style=for-the-badge&logo=android&logoColor=white)](https://github.com/niaokupifa/what-/blob/main/releases/WhatOrb-v10.2.0.apk)
+[![Offline Dict](https://img.shields.io/badge/离线精校词库-44%2C058%20词-8B5CF6?style=for-the-badge&logo=bookstack&logoColor=white)](#-核心黑科技一览)
+[![Kotlin](https://img.shields.io/badge/Native-Kotlin-EC4899?style=for-the-badge&logo=kotlin&logoColor=white)](#-技术架构一览)
+
+<br />
+
+<a href="https://github.com/niaokupifa/what-/blob/main/releases/WhatOrb-v10.2.0.apk">
+  <img src="https://img.shields.io/badge/%E2%AC%87%EF%B8%8F_%E7%AB%8B%E5%8D%B3%E4%B8%8B%E8%BD%BD_v10.2.0_APK-0EA5E9?style=for-the-badge" height="38" alt="立即下载 v10.2.0 APK" />
+</a>
+&nbsp;&nbsp;
+<a href="https://github.com/niaokupifa/what-/releases">
+  <img src="https://img.shields.io/badge/%F0%9F%9A%80_%E6%B5%8F%E8%A7%88%E5%85%A8%E9%83%A8%E5%8F%91%E8%A1%8C%E7%89%88-1E293B?style=for-the-badge" height="38" alt="浏览全部发行版" />
+</a>
+
+<br />
+
+> 💡 **为什么做 What? 悬浮词灵？**
+> 读英文论文、刷外网帖子、看双语剧、打外服游戏时，遇到生词还要切出去打开词典再切回来，思路早就断了。
+> **What? 悬浮词灵**把 Siri 级流体光球放上你的手机桌面——**点一下语音问词，长按坍缩四向盲操，划框识屏一秒出释义**，离线也能毫秒响应，连网还能接 DeepSeek / Gemini / OpenAI 精讲长难句。
+
+</div>
+
+---
+
+## 🌟 核心黑科技一览
+
+<div align="center">
+  <img src="docs/assets/feature-showcase.jpg" alt="WhatOrb 核心功能三联展示" width="100%" />
+</div>
+
+<br />
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🌀 长按坍缩 · 四向极光扇形轮盘</h3>
+      <p>长按悬浮球 <code>0.3s</code>，能量球向内坍缩聚能，四周绽放 <strong>上 / 下 / 左 / 右</strong> 四个磨砂发光扇形。手指不抬滑向任意方向，对应扇区实时鼓出高亮并触发干脆段落震动，松手直达核心功能。</p>
+    </td>
+    <td width="50%" valign="top">
+      <h3>🦅 鹰眼框选识屏 · 告别反复授权</h3>
+      <p>长按右滑直接拉起透明取词框，框住屏幕上任意英文（图片 / 游戏 / PDF 皆可），端侧离线 <strong>ML Kit OCR</strong> 瞬间提词。支持 <strong>Android 11+ 无障碍一次开启永久免弹窗</strong>，一框多词点选胶囊秒查。</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>📚 双核离线词库 + 中英双向反查</h3>
+      <p>内置 <strong>44,058 条</strong> 考研 / 雅思 / 托福 / GRE / 牛津 3000 精校 SQLite 词库，<strong>1ms</strong> 模糊纠错与前缀联想；同时支持导入自备 <strong>牛津 / 朗文 MDict (<code>.mdx</code>)</strong> 词典，更能说中文反查地道英文与学术搭配。</p>
+    </td>
+    <td width="50%" valign="top">
+      <h3>⛓️ 连环跳查 · 系统划词 · 长难句 X 光</h3>
+      <p>释义里的任意英文蓝词<strong>一点连环跳查</strong>并带 <code>←</code> 返回栈；支持 Android 系统全局划词菜单「<strong>What? 查词</strong>」；整段长难句一键离线高亮高阶难词、标注从句骨架并调用 AI 精讲。</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🧠 艾宾浩斯闪卡 + 拉丁词根星轨</h3>
+      <p>内置 <strong>SM-2 遗忘曲线记忆调度</strong>，长按上滑就能随时在桌面上刷一张微复习卡片，还支持导出 Anki 词表；更有离线<strong>拉丁 / 希腊词根星轨图谱</strong>与跟读口语评分教练，帮你把生词真正记住。</p>
+    </td>
+    <td width="50%" valign="top">
+      <h3>🌌 Aurora Glass 极光玻璃 UI & 轻巧不卡</h3>
+      <p>全套 4 页底部导航极光玻璃质感界面 + 4 套悬浮球主题皮肤 + 系统下拉控制中心快捷开关；支持<strong>自定义定期自动清理过期查词与缓存</strong>，收藏星标词永久保护，久用流畅不臃肿。</p>
+    </td>
+  </tr>
+</table>
+
+---
+
+## 🎯 招牌交互：向内坍缩 · 四向扇形轮盘 (`v10.2.0`)
+
+<div align="center">
+  <img src="docs/assets/radial-gesture.jpg" alt="长按坍缩四向扇形轮盘交互示意" width="100%" />
+</div>
+
+<br />
+
+单手盲操只需记住「**点一下、按一下**」，贴边吸附时长按还会自动内移保护，松手优雅归位：
+
+| 操作方式 | 视觉与触觉反馈 | 触发功能 |
+|---|---|---|
+| **轻点悬浮球** | 极光波纹脉冲展开右侧玻璃对话条 | 🎙️ 语音问词 / 极速输入查词 |
+| **长按 → 右滑（冰蓝扇区）** | 能量球向内坍缩，右扇向外鼓出高亮 + 震动 | 🦅 **鹰眼框选识屏 OCR**（一框多词胶囊点查） |
+| **长按 → 左滑（粉紫扇区）** | 左扇霓虹描边高亮 + 段落震动 | 📋 **剪贴板秒查**（复制即查） |
+| **长按 → 下滑（极光紫扇区）** | 下扇鼓出高亮 + 段落震动 | ⌨️ **极速打字联想查词**（1ms 模糊纠错） |
+| **长按 → 上滑（翡翠绿扇区）** | 上扇鼓出高亮 + 段落震动 | 🧠 **艾宾浩斯桌面微复习卡片** |
+| **长按 → 原地松手** | 能量球弹性回弹归位 | ⚙️ **打开完整设置与学习工作台** |
+| **系统任意 App 选中文本** | 弹出系统菜单「**What? 查词**」 | ⚡ **免切屏悬浮卡直接出释义** |
+
+---
+
+## ⚡ 30 秒上手指南（发给朋友直接照着装）
+
+1. **下载安装 APK**
+   - 👉 打开 [WhatOrb-v10.2.0.apk 下载页](https://github.com/niaokupifa/what-/blob/main/releases/WhatOrb-v10.2.0.apk)，点击右上角 **Download** 按钮下载安装（约 25 MB，Android 9.0 及以上可用）。
+   - 若偏好直链下载：[Raw 直链下载](https://github.com/niaokupifa/what-/raw/main/releases/WhatOrb-v10.2.0.apk)。
+2. **开启悬浮球**
+   - 打开 **What? 悬浮词灵** → 授予「显示在其他应用上层」权限 → 点击开启桌面悬浮词灵，即可随时拖动到屏幕任意角落。
+3. **解锁两大进阶体验（可选）**
+   - 🦅 **永久免弹窗框选识屏**：在「设置」页开启一次「鹰眼无障碍识屏」（Android 11+），之后每次长按右滑框选查词**零系统弹窗**，丝滑直出结果。
+   - 🤖 **接入 AI 深度精讲**：不填任何 Key 即可完整离线查 44,058 词；在「设置」中填入你的 DeepSeek / Gemini / OpenAI / 自定义兼容接口 Key，还可解锁流式 AI 语境精讲与长难句深度剖析。
+
+---
+
+## 🏗️ 技术架构一览
+
+```mermaid
+flowchart LR
+    subgraph Entry["全场景极速入口"]
+        A["🌀 极光悬浮球 & 四向坍缩轮盘"]
+        B["🦅 鹰眼框选 OCR<br/>Accessibility / MediaProjection + ML Kit"]
+        C["⚡ 系统划词菜单 PROCESS_TEXT<br/>& 控制中心磁贴"]
+    end
+
+    subgraph Engine["双核查词与解析引擎"]
+        D["📚 内置 SQLite 44,058 精校词库<br/>模糊拼写纠错 + 1ms 联想 + 中英反查"]
+        E["📖 纯 Kotlin MDict (.mdx) 解析器<br/>自由导入牛津 / 朗文词典"]
+        F["🤖 多模型流式 AI 客户端<br/>DeepSeek / Gemini / OpenAI"]
+    end
+
+    subgraph Loop["Aurora Glass 卡片 & 记忆闭环"]
+        G["✨ 玻璃态连环跳查卡片<br/>蓝词点查 + 返回栈 + 句子 X 光"]
+        H["🧠 SM-2 艾宾浩斯闪卡 & 词根星轨<br/>定期自动清理 + 星标永久保护"]
+    end
+
+    A --> D
+    B --> D
+    C --> D
+    D <--> E
+    D <--> F
+    D --> G
+    E --> G
+    F --> G
+    G --> H
+```
+
+---
+
+## 🕰️ 14 个版本进化史（每版独立备份可回溯）
+
+从最初的一个桌面悬浮小点，一路打磨到拥有极光玻璃 UI、四向坍缩轮盘与无障碍免弹窗 OCR 的完全体，每一个里程碑版本均保留独立的 Git 备份分支与可安装 APK：
+
+| 版本 | 里程碑亮点 | 备份分支 | APK 安装包 |
 |---|---|---|---|
-| **v1.0.0** | Siri 风格桌面悬浮球 + 右侧流式 AI 对话条 | `v1.0.0` | [WhatOrb-v1.0.0-debug.apk](releases/WhatOrb-v1.0.0-debug.apk) |
-| **v1.1.0** | 双离线词典引擎（内置 ECDICT 考研/GRE + 自定义牛津 `.mdx`） | `v1.1.0` | [WhatOrb-v1.1.0-debug.apk](releases/WhatOrb-v1.1.0-debug.apk) |
-| **v1.2.0** | 4 页底部导航正式界面 + 自定义定期清理 + **5.4 MB** R8 极速瘦身版 | `backup/v1.2.0` | [WhatOrb-v1.2.0.apk](releases/WhatOrb-v1.2.0.apk) |
-| **v2.0.0** | **鹰眼长按右滑框选识屏版**：长按右滑召唤取词框 + 端侧离线 ML Kit OCR | `backup/v2.0.0` | [WhatOrb-v2.0.0.apk](releases/WhatOrb-v2.0.0.apk) |
-| **v3.0.0** | **长难句 X-Ray 透视版**：离线整段考研/GRE 难词扫描 + 从句骨架 + AI 拆解 | `backup/v3.0.0` | [WhatOrb-v3.0.0.apk](releases/WhatOrb-v3.0.0.apk) |
-| **v4.0.0** | **艾宾浩斯 SM-2 闪卡记忆版**：遗忘曲线调度 + 刷卡工坊 + 上滑微复习 + Anki 导出 | `backup/v4.0.0` | [WhatOrb-v4.0.0.apk](releases/WhatOrb-v4.0.0.apk) |
-| **v5.0.0** | **词根星轨图谱 + 跟读口语教练版**：离线拉丁/希腊词根拆解 + 交互星轨 + 发音打分 | `backup/v5.0.0` | [WhatOrb-v5.0.0.apk](releases/WhatOrb-v5.0.0.apk) |
-| **v6.0.0** | **HyperLookup 极速查词版**：模糊拼写纠错 + 1ms 前缀联想 + 4向查词手势 + 4套皮肤 | `backup/v6.0.0` | [WhatOrb-v6.0.0.apk](releases/WhatOrb-v6.0.0.apk) |
-| **v7.0.0** | **系统全局划词直查版**：Android `PROCESS_TEXT` 系统选中菜单「What? 查词」浮窗 | `backup/v7.0.0` | [WhatOrb-v7.0.0.apk](releases/WhatOrb-v7.0.0.apk) |
-| **v8.0.0** | **双向英汉互查版**：离线说中文反查考研/GRE 英文 + 高分同义词与学术搭配 | `backup/v8.0.0` | [WhatOrb-v8.0.0.apk](releases/WhatOrb-v8.0.0.apk) |
-| **v9.0.0** | **悬浮连环跳查版**：释义内任意蓝词一点连查 + `←` 返回栈 + 最近 5 词胶囊 | `backup/v9.0.0` | [WhatOrb-v9.0.0.apk](releases/WhatOrb-v9.0.0.apk) |
-| **v10.0.0** | **终极极光旗舰版**：Aurora Glass UI 无敌大蜕变 + 一框多词点选胶囊 + 控制中心磁贴 | `backup/v10.0.0` | [WhatOrb-v10.0.0.apk](releases/WhatOrb-v10.0.0.apk) |
+| **v10.2.0** 🔥 | **向内坍缩四向扇形轮盘版**：长按聚能坍缩 + 4 扇区实时鼓出高亮 + 段落震动 + 贴边内移 | `backup/v10.2.0` | [下载 v10.2.0](releases/WhatOrb-v10.2.0.apk) |
+| **v10.1.0** | **鹰眼无障碍免授权识屏版**：Android 11+ `AccessibilityService` 一次配置永久零弹窗 + 持久虚拟屏兜底 | `backup/v10.1.0` | [下载 v10.1.0](releases/WhatOrb-v10.1.0.apk) |
+| **v10.0.0** | **终极极光旗舰版**：Aurora Glass UI 全面焕新 + 一框多词点选胶囊 + 下拉控制中心磁贴 | `backup/v10.0.0` | [下载 v10.0.0](releases/WhatOrb-v10.0.0.apk) |
+| **v9.0.0** | **悬浮连环跳查版**：释义内任意英文蓝词一点连查 + `←` 返回栈 + 最近 5 词胶囊 | `backup/v9.0.0` | [下载 v9.0.0](releases/WhatOrb-v9.0.0.apk) |
+| **v8.0.0** | **双向英汉互查版**：离线说中文反查考研/GRE 英文 + 高分同义词与学术搭配 | `backup/v8.0.0` | [下载 v8.0.0](releases/WhatOrb-v8.0.0.apk) |
+| **v7.0.0** | **系统全局划词直查版**：Android `PROCESS_TEXT` 系统选中菜单「What? 查词」浮窗 | `backup/v7.0.0` | [下载 v7.0.0](releases/WhatOrb-v7.0.0.apk) |
+| **v6.0.0** | **HyperLookup 极速查词版**：模糊拼写纠错 + 1ms 前缀联想 + 4 向查词手势 + 4 套皮肤 | `backup/v6.0.0` | [下载 v6.0.0](releases/WhatOrb-v6.0.0.apk) |
+| **v5.0.0** | **词根星轨图谱 + 跟读教练版**：离线拉丁/希腊词根拆解 + 交互星轨 + 发音打分 | `backup/v5.0.0` | [下载 v5.0.0](releases/WhatOrb-v5.0.0.apk) |
+| **v4.0.0** | **艾宾浩斯 SM-2 闪卡版**：遗忘曲线调度 + 刷卡工坊 + 上滑微复习 + Anki 导出 | `backup/v4.0.0` | [下载 v4.0.0](releases/WhatOrb-v4.0.0.apk) |
+| **v3.0.0** | **长难句 X-Ray 透视版**：离线整段难词扫描 + 从句骨架高亮 + AI 深度拆解 | `backup/v3.0.0` | [下载 v3.0.0](releases/WhatOrb-v3.0.0.apk) |
+| **v2.0.0** | **鹰眼框选识屏版**：长按右滑召唤透明取词框 + 端侧离线 ML Kit OCR | `backup/v2.0.0` | [下载 v2.0.0](releases/WhatOrb-v2.0.0.apk) |
+| **v1.2.0** | **正式 4 页导航轻量版**：底部 4 Tab 界面 + 自定义定期清理 + **5.4 MB** R8 极致瘦身 | `backup/v1.2.0` | [下载 v1.2.0](releases/WhatOrb-v1.2.0.apk) |
+| **v1.1.0** | **双离线词典引擎版**：内置 ECDICT 考研/GRE 词库 + 自定义牛津 `.mdx` 导入 | `v1.1.0` | [下载 v1.1.0](releases/WhatOrb-v1.1.0-debug.apk) |
+| **v1.0.0** | **初代极光悬浮球**：Siri 风格桌面光球 + 右侧流式 AI 语音对话条 | `v1.0.0` | [下载 v1.0.0](releases/WhatOrb-v1.0.0-debug.apk) |
 
-## 构建命令
+---
+
+## 🛠️ 开发者构建
 
 ```bash
+# 克隆仓库
+git clone https://github.com/niaokupifa/what-.git
+cd what-
+
+# 运行全套单元测试（29 项）并编译 R8 Release APK
 ./gradlew testDebugUnitTest assembleRelease
 ```
 
-## 开源致谢
-- 内置离线考研/GRE 权威词库精选自 [skywind3000/ECDICT](https://github.com/skywind3000/ECDICT)（MIT License）。
+---
+
+## 🤝 隐私承诺与开源致谢
+
+- **离线优先、本地隐私**：默认查词、OCR 识屏、词根拆解与生词记忆均在手机端侧本地完成，不上传任何截屏或浏览记录；AI 精讲仅在你主动配置自己的 API Key 时直连你指定的服务商。
+- **词库致谢**：内置离线考研 / 雅思 / 托福 / GRE 权威词库精选自 [skywind3000/ECDICT](https://github.com/skywind3000/ECDICT)（MIT License）。
+
+<br />
+
+<div align="center">
+
+**✨ 如果这款悬浮词灵帮到了你，欢迎点一颗 ⭐ Star 分享给身边的朋友！**
+
+<sub>Made with ❤️ for effortless reading & vocabulary mastery.</sub>
+
+</div>
