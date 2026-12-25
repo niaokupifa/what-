@@ -7,98 +7,123 @@ import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
+import android.media.Image
 import android.media.ImageReader
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Handler
 import android.os.Looper
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.coroutines.resume
 
 /**
- * Manages MediaProjection screen capture safely across Android 8–15 (including Android 14+ callback requirement).
+ * Manages MediaProjection screen capture with a PERSISTENT VirtualDisplay + ImageReader.
+ * Keeping a single VirtualDisplay alive avoids Android 14/15's single-use MediaProjection
+ * SecurityException so users are NOT prompted repeatedly during the same session.
  */
 class ScreenCaptureManager(private val context: Context) {
 
     private var mediaProjection: MediaProjection? = null
+    private var imageReader: ImageReader? = null
+    private var virtualDisplay: VirtualDisplay? = null
+    private var captureWidth: Int = 0
+    private var captureHeight: Int = 0
     private val mainHandler = Handler(Looper.getMainLooper())
 
     val isReady: Boolean
-        get() = mediaProjection != null
+        get() = mediaProjection != null && virtualDisplay != null && imageReader != null
 
-    fun setProjectionToken(resultCode: Int, data: Intent): Boolean {
-        release()
-        val mgr = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        val projection = mgr.getMediaProjection(resultCode, data) ?: return false
-        projection.registerCallback(object : MediaProjection.Callback() {
-            override fun onStop() {
-                mediaProjection = null
-            }
-        }, mainHandler)
-        mediaProjection = projection
-        return true
-    }
-
-    suspend fun captureRegion(
-        region: Rect,
+    fun setProjectionToken(
+        resultCode: Int,
+        data: Intent,
         screenWidth: Int,
         screenHeight: Int,
         densityDpi: Int
-    ): Bitmap? = withContext(Dispatchers.IO) {
-        val projection = mediaProjection ?: return@withContext null
-        val imageReader = ImageReader.newInstance(screenWidth, screenHeight, PixelFormat.RGBA_8888, 2)
-        var virtualDisplay: VirtualDisplay? = null
+    ): Boolean {
+        release()
+        val mgr = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        val projection = mgr.getMediaProjection(resultCode, data) ?: return false
+
+        projection.registerCallback(object : MediaProjection.Callback() {
+            override fun onStop() {
+                release()
+            }
+        }, mainHandler)
+
+        return try {
+            val reader = ImageReader.newInstance(screenWidth, screenHeight, PixelFormat.RGBA_8888, 2)
+            val display = projection.createVirtualDisplay(
+                "WhatOrbPersistentCapture",
+                screenWidth,
+                screenHeight,
+                densityDpi,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                reader.surface,
+                null,
+                mainHandler
+            )
+            mediaProjection = projection
+            imageReader = reader
+            virtualDisplay = display
+            captureWidth = screenWidth
+            captureHeight = screenHeight
+            true
+        } catch (_: Exception) {
+            try {
+                projection.stop()
+            } catch (_: Exception) {
+            }
+            release()
+            false
+        }
+    }
+
+    suspend fun captureRegion(region: Rect): Bitmap? = withContext(Dispatchers.IO) {
+        val reader = imageReader ?: return@withContext null
+        val w = captureWidth
+        val h = captureHeight
+        if (w <= 0 || h <= 0) return@withContext null
 
         try {
-            val fullBitmap = withTimeoutOrNull(2500L) {
-                suspendCancellableCoroutine<Bitmap?> { cont ->
-                    imageReader.setOnImageAvailableListener({ reader ->
-                        val image = try {
-                            reader.acquireLatestImage()
-                        } catch (_: Exception) {
-                            null
-                        } ?: return@setOnImageAvailableListener
+            // Drain any stale frame so we capture the clean post-overlay screen
+            try {
+                reader.acquireLatestImage()?.close()
+            } catch (_: Exception) {
+            }
 
-                        try {
-                            val plane = image.planes[0]
-                            val buffer = plane.buffer
-                            val pixelStride = plane.pixelStride
-                            val rowStride = plane.rowStride
-                            val rowPadding = rowStride - pixelStride * screenWidth
-
-                            val rawBmp = Bitmap.createBitmap(
-                                screenWidth + rowPadding / pixelStride,
-                                screenHeight,
-                                Bitmap.Config.ARGB_8888
-                            )
-                            rawBmp.copyPixelsFromBuffer(buffer)
-                            val cleanFull = Bitmap.createBitmap(rawBmp, 0, 0, screenWidth, screenHeight)
-                            rawBmp.recycle()
-
-                            reader.setOnImageAvailableListener(null, null)
-                            if (cont.isActive) cont.resume(cleanFull)
-                        } catch (_: Exception) {
-                            if (cont.isActive) cont.resume(null)
-                        } finally {
-                            image.close()
-                        }
-                    }, mainHandler)
-
-                    virtualDisplay = projection.createVirtualDisplay(
-                        "WhatOrbOcrCapture",
-                        screenWidth,
-                        screenHeight,
-                        densityDpi,
-                        DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-                        imageReader.surface,
-                        null,
-                        mainHandler
-                    )
+            // Wait briefly for the next fresh compositor frame (up to ~1.2s)
+            var image: Image? = null
+            for (attempt in 0 until 24) {
+                image = try {
+                    reader.acquireLatestImage()
+                } catch (_: Exception) {
+                    null
                 }
-            } ?: return@withContext null
+                if (image != null) break
+                delay(50L)
+            }
+
+            val validImage = image ?: return@withContext null
+            val fullBitmap = try {
+                val plane = validImage.planes[0]
+                val buffer = plane.buffer
+                val pixelStride = plane.pixelStride
+                val rowStride = plane.rowStride
+                val rowPadding = rowStride - pixelStride * w
+
+                val rawBmp = Bitmap.createBitmap(
+                    w + rowPadding / pixelStride,
+                    h,
+                    Bitmap.Config.ARGB_8888
+                )
+                rawBmp.copyPixelsFromBuffer(buffer)
+                val cleanFull = Bitmap.createBitmap(rawBmp, 0, 0, w, h)
+                rawBmp.recycle()
+                cleanFull
+            } finally {
+                validImage.close()
+            }
 
             val pad = 8
             val left = (region.left - pad).coerceIn(0, fullBitmap.width - 1)
@@ -110,24 +135,26 @@ class ScreenCaptureManager(private val context: Context) {
             fullBitmap.recycle()
             cropped
         } catch (_: SecurityException) {
-            // Android 14+ single-use token expired; force fresh permission next time
             release()
             null
         } catch (_: Exception) {
             null
-        } finally {
-            try {
-                virtualDisplay?.release()
-            } catch (_: Exception) {
-            }
-            try {
-                imageReader.close()
-            } catch (_: Exception) {
-            }
         }
     }
 
     fun release() {
+        try {
+            virtualDisplay?.release()
+        } catch (_: Exception) {
+        }
+        virtualDisplay = null
+
+        try {
+            imageReader?.close()
+        } catch (_: Exception) {
+        }
+        imageReader = null
+
         try {
             mediaProjection?.stop()
         } catch (_: Exception) {

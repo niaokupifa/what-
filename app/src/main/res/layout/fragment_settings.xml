@@ -339,7 +339,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
                 android:lineSpacingExtra="3dp"
-                android:text="版本：v10.0.0（终极极光玻璃态旗舰版 · Aurora Glass）\n全新极光玻璃态 UI + 一框多词点选扫描 + 系统控制中心磁贴 + 全局划词菜单 + 双向英汉互查 + 连环跳查 + 离线模糊纠错。"
+                android:text="版本：v10.1.0（永久免弹窗极速框选识屏版）\n新增 Android 11+ 无障碍永久免弹窗识屏 + MediaProjection 会话持久化修复，彻底告别每次框选重复弹授权！"
                 android:textColor="@color/text_secondary"
                 android:textSize="12.5sp" />
         </LinearLayout>

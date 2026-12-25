@@ -77,6 +77,16 @@ class HomeFragment : Fragment() {
             host.requestMicPermission()
         }
 
+        binding.btnGrantA11y.setOnClickListener {
+            val intent = android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
+            startActivity(intent)
+            android.widget.Toast.makeText(
+                requireContext(),
+                "请在「已下载的应用 / 已安装的服务」中打开「What? 悬浮词灵 · 免弹窗识屏」",
+                android.widget.Toast.LENGTH_LONG
+            ).show()
+        }
+
         binding.btnQuickSearch.setOnClickListener {
             runQuickSearch()
         }
@@ -194,6 +204,24 @@ class HomeFragment : Fragment() {
             b.tvMicPermStatus.setTextColor(ctx.getColor(R.color.status_warn))
             b.btnGrantMic.text = "去授权"
             b.btnGrantMic.isEnabled = true
+        }
+
+        val hasA11y = com.whatorb.app.ocr.HawkEyeAccessibilityService.isAvailable()
+        if (hasA11y) {
+            b.tvA11yPermStatus.text = "已开启 · 长按右滑拉框识屏永久免弹窗！"
+            b.tvA11yPermStatus.setTextColor(ctx.getColor(R.color.status_ok))
+            b.btnGrantA11y.text = "已开启"
+            b.btnGrantA11y.isEnabled = false
+        } else if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R) {
+            b.tvA11yPermStatus.text = "当前系统低于 Android 11，已启用会话持久化免重复授权"
+            b.tvA11yPermStatus.setTextColor(ctx.getColor(R.color.text_muted))
+            b.btnGrantA11y.text = "无需"
+            b.btnGrantA11y.isEnabled = false
+        } else {
+            b.tvA11yPermStatus.text = "未开启 · 开一次后拉框识屏永久不再弹授权"
+            b.tvA11yPermStatus.setTextColor(ctx.getColor(R.color.status_warn))
+            b.btnGrantA11y.text = "去开启"
+            b.btnGrantA11y.isEnabled = true
         }
     }
 

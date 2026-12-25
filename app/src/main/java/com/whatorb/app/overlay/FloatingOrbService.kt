@@ -194,7 +194,14 @@ class FloatingOrbService : Service() {
                 )
                 if (resultCode == Activity.RESULT_OK && data != null) {
                     startAsForeground(includeMediaProjection = true)
-                    val ok = screenCaptureManager.setProjectionToken(resultCode, data)
+                    val (sw, sh) = getScreenSize()
+                    val ok = screenCaptureManager.setProjectionToken(
+                        resultCode,
+                        data,
+                        sw,
+                        sh,
+                        resources.displayMetrics.densityDpi
+                    )
                     if (ok && startSelection) {
                         mainHandler.postDelayed({ showSelectionOverlay() }, 180L)
                     }
@@ -598,15 +605,29 @@ class FloatingOrbService : Service() {
         settingsRepo.recordSrsReview(card.id, com.whatorb.app.srs.ReviewQuality.HARD)
     }
 
-    // --- HawkEye v2.0.0: Drag-Box Screen OCR Flow ---
+    // --- HawkEye v2.0.0 / v10.1.0: Zero-Prompt Drag-Box Screen OCR Flow ---
 
     private fun triggerBoxOcrMode() {
         dismissChatBar()
-        if (!screenCaptureManager.isReady) {
-            ScreenCapturePermissionActivity.launch(this, startSelectionAfterGrant = true)
+        // Priority 1: Android 11+ AccessibilityService (1-time setup, ZERO popups forever!)
+        if (com.whatorb.app.ocr.HawkEyeAccessibilityService.isAvailable()) {
+            showSelectionOverlay()
             return
         }
-        showSelectionOverlay()
+        // Priority 2: Persistent MediaProjection session (already granted once in this session)
+        if (screenCaptureManager.isReady) {
+            showSelectionOverlay()
+            return
+        }
+        // Neither enabled yet: request persistent session capture and gently tip permanent option
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Toast.makeText(
+                this,
+                "提示：在首页开启「永久免弹窗识屏」可彻底告别每次授权",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+        ScreenCapturePermissionActivity.launch(this, startSelectionAfterGrant = true)
     }
 
     private fun showSelectionOverlay() {
@@ -663,15 +684,17 @@ class FloatingOrbService : Service() {
             orbView?.visibility = View.INVISIBLE
             delay(110L)
 
-            val (screenW, screenH) = getScreenSize()
-            val densityDpi = resources.displayMetrics.densityDpi
-            val bitmap = screenCaptureManager.captureRegion(rect, screenW, screenH, densityDpi)
+            val bitmap = com.whatorb.app.ocr.HawkEyeAccessibilityService.captureRegionIfAvailable(rect)
+                ?: screenCaptureManager.captureRegion(rect)
 
             orbView?.visibility = View.VISIBLE
 
             if (bitmap == null) {
-                // Token likely expired on Android 14+; request fresh consent cleanly
-                ScreenCapturePermissionActivity.launch(this@FloatingOrbService, startSelectionAfterGrant = true)
+                if (com.whatorb.app.ocr.HawkEyeAccessibilityService.isAvailable()) {
+                    Toast.makeText(this@FloatingOrbService, "识屏截图失败，请稍后重试", Toast.LENGTH_SHORT).show()
+                } else {
+                    ScreenCapturePermissionActivity.launch(this@FloatingOrbService, startSelectionAfterGrant = true)
+                }
                 return@launch
             }
 

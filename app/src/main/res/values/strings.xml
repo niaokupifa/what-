@@ -9,4 +9,5 @@
     <string name="status_listening">正在聆听，请说出单词或问题…</string>
     <string name="status_thinking">正在思考释义…</string>
     <string name="status_ready">点一下说话，或点键盘打字</string>
+    <string name="accessibility_service_desc">仅用于在你「长按右滑框选识屏」时免弹窗截取选框内的英文单词进行离线查词，开启一次后永久免重复授权，不读取或上传任何隐私内容。</string>
 </resources>
