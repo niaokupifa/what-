@@ -92,8 +92,9 @@ class FloatingOrbService : Service() {
     private var orbParams: WindowManager.LayoutParams? = null
     private var orbSizePx: Int = 0
 
-    // Gesture hint pill shown while long-press is armed
-    private var gestureHintView: TextView? = null
+    // v10.2.0: 4-sector radial wheel shown when orb implodes on long-press
+    private var radialMenuView: RadialSectorMenuView? = null
+    private var preRadialOrbPos: Pair<Int, Int>? = null
 
     // Full-screen drag-to-box selection view
     private var selectionOverlayView: ScreenSelectionView? = null
@@ -231,7 +232,7 @@ class FloatingOrbService : Service() {
         tts = null
 
         removeSelectionOverlay()
-        hideGestureHint()
+        hideRadialSectorMenu()
         screenCaptureManager.release()
         ocrRecognizer.close()
         dictionaryManager.close()
@@ -353,22 +354,27 @@ class FloatingOrbService : Service() {
         }
 
         val touchSlop = ViewConfiguration.get(this).scaledTouchSlop
-        val slideTriggerPx = dpToPx(34)
         var downRawX = 0f
         var downRawY = 0f
         var startX = 0
         var startY = 0
         var isDragging = false
         var isLongPressArmed = false
-        var slideGestureTriggered = false
 
         val longPressRunnable = Runnable {
             if (!isDragging) {
                 isLongPressArmed = true
                 orb.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                 orb.orbState = OrbState.GESTURE_ARMED
-                orb.animate().scaleX(1.12f).scaleY(1.12f).alpha(1f).setDuration(120).start()
-                showGestureHint("👉右滑识屏 · 👈左滑剪贴板 · 👇下滑打字 · 👆上滑复习")
+                // Implode the orb inward into a condensed glowing core as 4 sectors blossom around it!
+                orb.animate()
+                    .scaleX(0.42f)
+                    .scaleY(0.42f)
+                    .alpha(1f)
+                    .setDuration(150L)
+                    .setInterpolator(DecelerateInterpolator())
+                    .start()
+                showRadialSectorMenu()
             }
         }
 
@@ -381,9 +387,8 @@ class FloatingOrbService : Service() {
                     startY = params.y
                     isDragging = false
                     isLongPressArmed = false
-                    slideGestureTriggered = false
-                    mainHandler.postDelayed(longPressRunnable, 360L)
-                    orb.animate().scaleX(0.92f).scaleY(0.92f).alpha(1f).setDuration(90).start()
+                    mainHandler.postDelayed(longPressRunnable, 320L)
+                    orb.animate().scaleX(0.90f).scaleY(0.90f).alpha(1f).setDuration(90).start()
                     true
                 }
 
@@ -392,41 +397,9 @@ class FloatingOrbService : Service() {
                     val dy = (event.rawY - downRawY).toInt()
 
                     if (isLongPressArmed) {
-                        if (!slideGestureTriggered) {
-                            when {
-                                dx >= slideTriggerPx && abs(dx) >= abs(dy) -> {
-                                    // Right -> HawkEye drag-box OCR lookup
-                                    slideGestureTriggered = true
-                                    hideGestureHint()
-                                    orb.orbState = OrbState.IDLE
-                                    orb.animate().scaleX(1f).scaleY(1f).setDuration(100).start()
-                                    triggerBoxOcrMode()
-                                }
-                                dx <= -slideTriggerPx && abs(dx) >= abs(dy) -> {
-                                    // Left -> Instant clipboard word lookup
-                                    slideGestureTriggered = true
-                                    hideGestureHint()
-                                    orb.orbState = OrbState.IDLE
-                                    orb.animate().scaleX(1f).scaleY(1f).setDuration(100).start()
-                                    lookupClipboardWord()
-                                }
-                                dy >= slideTriggerPx && abs(dy) > abs(dx) -> {
-                                    // Down -> Instant floating keyboard typing lookup
-                                    slideGestureTriggered = true
-                                    hideGestureHint()
-                                    orb.orbState = OrbState.IDLE
-                                    orb.animate().scaleX(1f).scaleY(1f).setDuration(100).start()
-                                    openQuickTypingBar()
-                                }
-                                dy <= -slideTriggerPx && abs(dy) > abs(dx) -> {
-                                    // Up -> Floating micro-review flashcard
-                                    slideGestureTriggered = true
-                                    hideGestureHint()
-                                    orb.orbState = OrbState.IDLE
-                                    orb.animate().scaleX(1f).scaleY(1f).setDuration(100).start()
-                                    showFloatingMicroReview()
-                                }
-                            }
+                        val sectorChanged = radialMenuView?.updatePointer(event.rawX, event.rawY) == true
+                        if (sectorChanged) {
+                            orb.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                         }
                         return@setOnTouchListener true
                     }
@@ -461,13 +434,26 @@ class FloatingOrbService : Service() {
 
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     mainHandler.removeCallbacks(longPressRunnable)
-                    hideGestureHint()
-                    orb.animate().scaleX(1f).scaleY(1f).setDuration(120).start()
+                    val chosenSector = radialMenuView?.selectedSector ?: RadialSector.NONE
+                    hideRadialSectorMenu()
+
+                    orb.animate()
+                        .scaleX(1f)
+                        .scaleY(1f)
+                        .setDuration(180L)
+                        .setInterpolator(android.view.animation.OvershootInterpolator(1.4f))
+                        .start()
 
                     if (isLongPressArmed) {
                         orb.orbState = OrbState.IDLE
-                        if (!slideGestureTriggered && event.actionMasked == MotionEvent.ACTION_UP) {
-                            openSettingsApp()
+                        if (event.actionMasked == MotionEvent.ACTION_UP) {
+                            when (chosenSector) {
+                                RadialSector.RIGHT -> triggerBoxOcrMode()
+                                RadialSector.LEFT -> lookupClipboardWord()
+                                RadialSector.BOTTOM -> openQuickTypingBar()
+                                RadialSector.TOP -> showFloatingMicroReview()
+                                RadialSector.NONE -> openSettingsApp()
+                            }
                         }
                     } else if (isDragging) {
                         settingsRepo.saveOrbPosition(params.x, params.y)
@@ -486,58 +472,83 @@ class FloatingOrbService : Service() {
         orbParams = params
     }
 
-    private fun showGestureHint(message: String) {
-        hideGestureHint()
+    private fun showRadialSectorMenu() {
+        hideRadialSectorMenu()
+        val orb = orbView ?: return
         val oParams = orbParams ?: return
-        val (screenW, _) = getScreenSize()
+        val (screenW, screenH) = getScreenSize()
 
-        val hint = TextView(this).apply {
-            text = message
-            setTextColor(Color.WHITE)
-            textSize = 12f
-            setPadding(dpToPx(12), dpToPx(7), dpToPx(12), dpToPx(7))
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#E6111827"))
-                setStroke(dpToPx(1), Color.parseColor("#AA38BDF8"))
-                cornerRadius = dpToPx(16).toFloat()
+        val loc = IntArray(2)
+        orb.getLocationOnScreen(loc)
+        val rawCenterX = loc[0] + orbSizePx / 2f
+        val rawCenterY = loc[1] + orbSizePx / 2f
+
+        // Gently keep all 4 sectors inside screen bounds if the orb was docked right on a screen edge
+        val safeMarginX = dpToPx(124).toFloat()
+        val safeMarginTop = dpToPx(134).toFloat()
+        val safeMarginBottom = dpToPx(142).toFloat()
+        val wheelCenterX = rawCenterX.coerceIn(safeMarginX, (screenW - safeMarginX).coerceAtLeast(safeMarginX))
+        val wheelCenterY = rawCenterY.coerceIn(safeMarginTop, (screenH - safeMarginBottom).coerceAtLeast(safeMarginTop))
+
+        val deltaX = (wheelCenterX - rawCenterX).toInt()
+        val deltaY = (wheelCenterY - rawCenterY).toInt()
+        if (abs(deltaX) > 2 || abs(deltaY) > 2) {
+            preRadialOrbPos = oParams.x to oParams.y
+            oParams.x += deltaX
+            oParams.y += deltaY
+            try {
+                windowManager.updateViewLayout(orb, oParams)
+            } catch (_: Exception) {
             }
         }
 
-        val hintX = if (oParams.x + orbSizePx + dpToPx(210) < screenW) {
-            oParams.x + orbSizePx + dpToPx(6)
-        } else {
-            (oParams.x - dpToPx(200)).coerceAtLeast(dpToPx(8))
-        }
-
+        val menu = RadialSectorMenuView(this, wheelCenterX, wheelCenterY)
         val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
         ).apply {
-            gravity = Gravity.TOP or Gravity.START
-            x = hintX
-            y = oParams.y + (orbSizePx / 4)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
         }
 
         try {
-            windowManager.addView(hint, params)
-            gestureHintView = hint
+            windowManager.addView(menu, params)
+            radialMenuView = menu
         } catch (_: Exception) {
         }
     }
 
-    private fun hideGestureHint() {
-        gestureHintView?.let {
+    private fun hideRadialSectorMenu() {
+        radialMenuView?.let {
             try {
                 windowManager.removeView(it)
             } catch (_: Exception) {
             }
         }
-        gestureHintView = null
+        radialMenuView = null
+
+        val savedPos = preRadialOrbPos
+        if (savedPos != null) {
+            preRadialOrbPos = null
+            val orb = orbView
+            val oParams = orbParams
+            if (orb != null && oParams != null) {
+                oParams.x = savedPos.first
+                oParams.y = savedPos.second
+                try {
+                    windowManager.updateViewLayout(orb, oParams)
+                } catch (_: Exception) {
+                }
+            }
+        }
     }
 
     // --- HyperLookup v6.0.0: Clipboard Lookup & Instant Typing Bar ---
