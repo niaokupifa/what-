@@ -105,7 +105,8 @@ class AiDictionaryClientTest {
         val recorded = server.takeRequest()
         assertTrue(recorded.path!!.contains("/v1beta/models/gemini-2.5-flash:streamGenerateContent"))
         assertTrue(recorded.path!!.contains("alt=sse"))
-        assertTrue(recorded.path!!.contains("key=gemini-test-key"))
+        assertTrue(!recorded.path!!.contains("gemini-test-key"))
+        assertEquals("gemini-test-key", recorded.getHeader("x-goog-api-key"))
     }
 
     @Test
@@ -156,5 +157,41 @@ class AiDictionaryClientTest {
 
         assertTrue(caughtMessage.contains("401"))
         assertTrue(caughtMessage.contains("Invalid API key provided"))
+    }
+
+    @Test
+    fun respectsStreamTerminatorEvenIfMoreEventsFollow() = runTest {
+        server.enqueue(MockResponse().setBody("""
+            data: {"choices":[{"delta":{"content":"first"}}]}
+            data: [DONE]
+            data: {"choices":[{"delta":{"content":"stale"}}]}
+        """.trimIndent()))
+        val config = AiConfig(apiKey = "test", baseUrl = server.url("/v1").toString())
+        assertEquals(listOf("first"), client.askStream(config, "hello").toList())
+    }
+
+    @Test
+    fun jsonWithDataInTheAnswerIsNotAnEventStream() = runTest {
+        server.enqueue(MockResponse().setBody("""{"choices":[{"message":{"content":"data: 数据"}}]}"""))
+        val config = AiConfig(apiKey = "test", baseUrl = server.url("/v1").toString())
+        assertEquals(listOf("data: 数据"), client.askStream(config, "data").toList())
+    }
+
+    @Test
+    fun redactsEchoedKeyAndDoesNotFollowRedirects() = runTest {
+        val cfg = AiConfig(apiKey = "private-test", baseUrl = server.url("/v1").toString())
+        server.enqueue(MockResponse().setResponseCode(307).setHeader("Location", "/next")
+            .setBody("""{"error":{"message":"bad private-test"}}"""))
+        val failure = runCatching { client.askStream(cfg, "hello").toList() }.exceptionOrNull()
+        assertTrue(failure?.message.orEmpty().contains("307"))
+        assertTrue(!failure?.message.orEmpty().contains("private-test"))
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun disallowsRemoteCleartextBeforeMakingARequest() = runTest {
+        val cfg = AiConfig(apiKey = "private-test", baseUrl = "http://example.invalid/v1")
+        val failure = runCatching { client.askStream(cfg, "hello").toList() }.exceptionOrNull()
+        assertTrue(failure is IllegalArgumentException)
     }
 }

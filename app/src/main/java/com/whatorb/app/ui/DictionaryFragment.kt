@@ -17,7 +17,9 @@ import com.whatorb.app.data.AiProvider
 import com.whatorb.app.data.LookupMode
 import com.whatorb.app.databinding.FragmentDictionaryBinding
 import com.whatorb.app.overlay.FloatingOrbService
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import kotlinx.coroutines.launch
 
 class DictionaryFragment : Fragment() {
@@ -65,13 +67,13 @@ class DictionaryFragment : Fragment() {
             }
             updateLookupModeDesc()
             if (!suppressAutoSave) {
-                persistCurrentConfig(silent = true)
+                saveLookupPreferences()
             }
         }
 
         binding.switchShowEnDef.setOnCheckedChangeListener { _, _ ->
             if (!suppressAutoSave) {
-                persistCurrentConfig(silent = true)
+                saveLookupPreferences()
             }
         }
 
@@ -103,18 +105,25 @@ class DictionaryFragment : Fragment() {
             if (newProvider != selectedProvider) {
                 selectedProvider = newProvider
                 if (!suppressProviderAutoFill) {
-                    binding.etBaseUrl.setText(newProvider.defaultBaseUrl)
-                    binding.etModel.setText(newProvider.defaultModel)
+                    // Never prefill a different provider with the previous provider's key.
+                    val saved = host.settingsRepo.loadConfig().takeIf { it.provider == newProvider }
+                    binding.etBaseUrl.setText(saved?.baseUrl ?: newProvider.defaultBaseUrl)
+                    binding.etModel.setText(saved?.model ?: newProvider.defaultModel)
+                    binding.etApiKey.setText(saved?.apiKey.orEmpty())
+                    binding.tvTestResult.visibility = View.GONE
                 }
             }
         }
 
         binding.btnSaveAiConfig.setOnClickListener {
-            persistCurrentConfig(silent = false)
+            val cfg = readAiForm() ?: return@setOnClickListener
+            host.settingsRepo.saveConfig(cfg)
+            FloatingOrbService.refreshConfig(requireContext())
+            Toast.makeText(requireContext(), "配置已保存", Toast.LENGTH_SHORT).show()
         }
 
         binding.btnTestConnection.setOnClickListener {
-            val cfg = persistCurrentConfig(silent = true)
+            val cfg = readAiForm() ?: return@setOnClickListener
             if (cfg.apiKey.isBlank()) {
                 binding.tvTestResult.visibility = View.VISIBLE
                 binding.tvTestResult.setTextColor(requireContext().getColor(R.color.status_warn))
@@ -136,11 +145,13 @@ class DictionaryFragment : Fragment() {
                         binding.tvTestResult.setTextColor(requireContext().getColor(R.color.status_ok))
                         binding.tvTestResult.text = "连接成功：\n${sb.toString().trim()}"
                     }
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     binding.tvTestResult.setTextColor(requireContext().getColor(R.color.status_error))
                     binding.tvTestResult.text = "连接失败：${e.message ?: "请检查网络或配置"}"
                 } finally {
-                    binding.btnTestConnection.isEnabled = true
+                    _binding?.btnTestConnection?.isEnabled = true
                 }
             }
         }
@@ -182,7 +193,16 @@ class DictionaryFragment : Fragment() {
         binding.etModel.setText(cfg.model)
     }
 
-    private fun persistCurrentConfig(silent: Boolean): AiConfig {
+    private fun saveLookupPreferences() {
+        val current = host.settingsRepo.loadConfig()
+        host.settingsRepo.saveConfig(current.copy(
+            lookupMode = selectedLookupMode,
+            showEnglishDef = binding.switchShowEnDef.isChecked
+        ))
+        FloatingOrbService.refreshConfig(requireContext())
+    }
+
+    private fun readAiForm(): AiConfig? {
         val base = host.settingsRepo.loadConfig()
         val updated = base.copy(
             lookupMode = selectedLookupMode,
@@ -196,10 +216,20 @@ class DictionaryFragment : Fragment() {
                 ?.ifBlank { selectedProvider.defaultModel }
                 ?: selectedProvider.defaultModel
         )
-        host.settingsRepo.saveConfig(updated)
-        FloatingOrbService.refreshConfig(requireContext())
-        if (!silent) {
-            Toast.makeText(requireContext(), "配置已保存", Toast.LENGTH_SHORT).show()
+        val endpoint = updated.baseUrl.toHttpUrlOrNull()
+        if (updated.apiKey.isNotBlank()) {
+            if (endpoint == null || !endpoint.isHttps || endpoint.username.isNotEmpty() ||
+                endpoint.password.isNotEmpty() || endpoint.query != null || endpoint.fragment != null) {
+                binding.etBaseUrl.error = "请填写 HTTPS 接口地址，不含账号、参数或片段"
+                return null
+            }
+            val previous = base.baseUrl.toHttpUrlOrNull()
+            if (base.apiKey == updated.apiKey &&
+                (base.provider != updated.provider || previous?.host != endpoint.host || previous.port != endpoint.port)
+            ) {
+                binding.etApiKey.error = "服务商或地址已变更，请使用对应的 API Key"
+                return null
+            }
         }
         return updated
     }
@@ -217,6 +247,8 @@ class DictionaryFragment : Fragment() {
                 FloatingOrbService.refreshConfig(ctx)
                 updateMdxStatusUi(host.settingsRepo.loadConfig())
                 Toast.makeText(ctx, "导入成功：$title（$count 词条）", Toast.LENGTH_LONG).show()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 updateMdxStatusUi(host.settingsRepo.loadConfig())
                 Toast.makeText(ctx, "导入失败：${e.message ?: "格式不支持"}", Toast.LENGTH_LONG).show()
@@ -229,13 +261,13 @@ class DictionaryFragment : Fragment() {
     private fun updateLookupModeDesc() {
         binding.tvLookupModeDesc.text = when (selectedLookupMode) {
             LookupMode.LOCAL_FIRST ->
-                "优先查导入的 MDX → 内置 77 万全量词库（含短语词组，毫秒秒出），未命中或长句自动走 AI"
+                "先查 MDX，再查内置词库。配置 Key 后，直接输入或语音查询未命中时自动请求 AI。长句优先离线分析。"
             LookupMode.BUILTIN_ONLY ->
-                "纯离线查内置 770,611 全量权威词库（含 36.6 万词组短语），零流量零等待"
+                "使用内置词库和离线长句分析。只有主动点「AI 详解」才发送查询。"
             LookupMode.MDX_ONLY ->
-                "纯离线查你导入的牛津/朗文等 MDX 词典，对话条中仍可一键点 AI 详解"
+                "只查导入的 MDX 词典。不会自动使用内置词库或 AI。"
             LookupMode.AI_ONLY ->
-                "跳过本地词典，每次直接流式调用 DeepSeek / Gemini / OpenAI 解答"
+                "直接输入和语音查询将发送至所选服务商。框选、剪贴板和系统划词需点击「AI 详解」确认。"
         }
     }
 

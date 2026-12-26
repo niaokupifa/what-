@@ -3,7 +3,7 @@
     <item
         android:id="@+id/nav_home"
         android:icon="@drawable/ic_nav_home"
-        android:title="卷首" />
+        android:title="查词" />
     <item
         android:id="@+id/nav_dict"
         android:icon="@drawable/ic_nav_dict"

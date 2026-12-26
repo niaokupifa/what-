@@ -11,3 +11,6 @@
 *.keystore
 *.jks
 .kotlin/
+
+# Publish new Android builds as GitHub release assets.
+/releases/*.apk

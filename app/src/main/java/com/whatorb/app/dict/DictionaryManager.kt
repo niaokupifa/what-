@@ -5,6 +5,8 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import com.whatorb.app.data.AiConfig
 import com.whatorb.app.data.LookupMode
+import com.whatorb.app.lens.SentenceXRayAnalyzer
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -15,13 +17,24 @@ data class LocalLookupResult(
     val headword: String,
     val sourceLabel: String,
     val formattedText: String,
-    val elapsedMs: Long
-)
+    val elapsedMs: Long,
+    val isSentence: Boolean = false,
+    val isError: Boolean = false,
+    // A flashcard uses the resolved entry, never a prompt or a typo. In a reverse
+    // lookup the spoken English suggestion differs from the Chinese search term.
+    val lookupTerm: String = headword,
+    val alternatives: List<String> = emptyList()
+) {
+    // Keep other candidate words out of saved definitions and review cards.
+    val linkedText: String
+        get() = if (alternatives.isEmpty()) formattedText
+        else "其他拼写  ${alternatives.joinToString(" · ")}\n\n$formattedText"
+}
 
 /**
  * Coordinates both local dictionary engines:
  * 1) User-imported MDict (.mdx) dictionary (e.g. Oxford OALD, Longman, Collins)
- * 2) Built-in graduate-level ECDICT SQLite database (81k entries: 考研/GRE/雅思/托福/牛津核心)
+ * 2) Built-in graduate-level ECDICT SQLite database (ECDICT, with multi-word expressions)
  */
 class DictionaryManager(private val context: Context) {
 
@@ -35,19 +48,13 @@ class DictionaryManager(private val context: Context) {
 
     private val mdxLock = Any()
 
-    /**
-     * Warm up the built-in SQLite database in the background so the very first tap is <2ms.
-     */
+    // Warm only the engines selected by the user. A failed warm-up can be retried on demand.
     suspend fun warmUp(config: AiConfig) = withContext(Dispatchers.IO) {
-        try {
-            builtIn.ensureReady()
-        } catch (_: Exception) {
+        if (config.lookupMode.usesBuiltIn) {
+            runCatching { builtIn.ensureReady() }
         }
-        if (config.mdxFilePath.isNotBlank()) {
-            try {
-                getOrOpenMdx(config.mdxFilePath)
-            } catch (_: Exception) {
-            }
+        if (config.lookupMode.usesMdx && config.mdxFilePath.isNotBlank()) {
+            runCatching { getOrOpenMdx(config.mdxFilePath) }
         }
     }
 
@@ -119,85 +126,79 @@ class DictionaryManager(private val context: Context) {
         }
     }
 
-    suspend fun analyzeSentenceOffline(text: String): com.whatorb.app.lens.SentenceXRayReport =
+    suspend fun lookupLocal(config: AiConfig, rawQuery: String): LocalLookupResult? =
         withContext(Dispatchers.IO) {
-            com.whatorb.app.lens.SentenceXRayAnalyzer.analyzeOffline(text, builtIn)
-        }
-
-    /**
-     * Performs a local lookup according to the user's selected LookupMode.
-     * Returns null when the query should be handled by AI (e.g. AI_ONLY mode, sentence question, or miss).
-     */
-    suspend fun lookupLocal(config: AiConfig, rawQuery: String): LocalLookupResult? = withContext(Dispatchers.IO) {
-        if (config.lookupMode == LookupMode.AI_ONLY) return@withContext null
-        val start = System.currentTimeMillis()
-
-        val term = WordQueryParser.extractLookupTerm(rawQuery)
-        if (term == null) {
-            // v8.0.0: Offline Bi-Directional CN -> EN reverse lookup!
-            val cnTerm = WordQueryParser.extractChineseLookupTerm(rawQuery) ?: return@withContext null
-            if (config.lookupMode == LookupMode.MDX_ONLY) return@withContext null
-            val hits = try {
-                builtIn.lookupChineseToEnglish(cnTerm, limit = 6)
+            val start = System.currentTimeMillis()
+            try {
+                LookupRouter.lookup(
+                    config.lookupMode, rawQuery,
+                    mdx = { term ->
+                        try {
+                            lookupInMdx(config, term, start)
+                        } catch (e: IOException) {
+                            if (config.lookupMode == LookupMode.MDX_ONLY) throw e
+                            null
+                        }
+                    },
+                    builtIn = { lookupInBuiltIn(config, it, start) },
+                    reverse = { lookupChinese(it, start) },
+                    sentence = { text ->
+                        val report = SentenceXRayAnalyzer.analyzeOffline(text, builtIn)
+                        LocalLookupResult(text, "离线长句分析", SentenceXRayAnalyzer.formatReport(report),
+                            report.elapsedMs, isSentence = true)
+                    }
+                )
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
-                emptyList()
-            }
-            if (hits.isEmpty()) return@withContext null
-
-            val formatted = buildString {
-                append("🔄 汉英反查「").append(cnTerm).append("」（精选 ${hits.size} 个地道表达）\n")
-                for (e in hits) {
-                    val badges = BuiltInDictionary.buildBadges(e).take(3).joinToString("·")
-                    val shortCn = e.translation.lines().firstOrNull().orEmpty().take(34)
-                    append("\n• ").append(e.word)
-                    if (e.phonetic.isNotBlank()) {
-                        append(" /").append(e.phonetic.replace("^", "ɡ")).append("/")
-                    }
-                    if (badges.isNotBlank()) {
-                        append(" [").append(badges).append("]")
-                    }
-                    append("\n  ").append(shortCn)
+                // An installation or read failure is not a miss. Never trigger online fallback for it.
+                val message = if (config.lookupMode == LookupMode.MDX_ONLY) {
+                    "无法读取导入的词典，请在「词典」页重新导入。"
+                } else {
+                    "无法读取离线词库，请检查可用空间后重试。"
                 }
-            }.trim()
-
-            return@withContext LocalLookupResult(
-                headword = hits.first().word,
-                sourceLabel = "离线汉英反查",
-                formattedText = formatted,
-                elapsedMs = (System.currentTimeMillis() - start).coerceAtLeast(1L)
-            )
+                LocalLookupResult(rawQuery, "词库暂不可用", message, 0, isError = true)
+            }
         }
 
-        when (config.lookupMode) {
-            LookupMode.MDX_ONLY -> {
-                lookupInMdx(config, term, start)
+    private fun lookupChinese(cnTerm: String, start: Long): LocalLookupResult? {
+        val hits = builtIn.lookupChineseToEnglish(cnTerm, limit = 6)
+        if (hits.isEmpty()) return null
+
+        val formatted = buildString {
+            append("汉英反查「").append(cnTerm).append("」 · ${hits.size} 条匹配\n")
+            for (e in hits) {
+                val badges = BuiltInDictionary.buildBadges(e).take(3).joinToString("·")
+                val shortCn = e.translation.lines().firstOrNull().orEmpty().take(34)
+                append("\n• ").append(e.word)
+                if (e.phonetic.isNotBlank()) {
+                    append(" /").append(e.phonetic.replace("^", "ɡ")).append("/")
+                }
+                if (badges.isNotBlank()) {
+                    append(" [").append(badges).append("]")
+                }
+                append("\n  ").append(shortCn)
             }
-            LookupMode.BUILTIN_ONLY -> {
-                lookupInBuiltIn(config, term, start)
-            }
-            LookupMode.LOCAL_FIRST -> {
-                // 1. Try user-imported MDX first (e.g., Oxford OALD) if configured
-                lookupInMdx(config, term, start)
-                    // 2. Fall back immediately to built-in 考研/GRE SQLite dictionary
-                    ?: lookupInBuiltIn(config, term, start)
-            }
-            LookupMode.AI_ONLY -> null
-        }
+        }.trim()
+
+        return LocalLookupResult(
+            headword = hits.first().word,
+            lookupTerm = cnTerm,
+            sourceLabel = "离线汉英反查",
+            formattedText = formatted,
+            elapsedMs = (System.currentTimeMillis() - start).coerceAtLeast(1L)
+        )
     }
 
     private fun lookupInMdx(config: AiConfig, term: String, startMs: Long): LocalLookupResult? {
         val path = config.mdxFilePath
         if (path.isBlank()) return null
-        val reader = try {
-            getOrOpenMdx(path)
-        } catch (_: Exception) {
-            null
-        } ?: return null
-
-        val hit = reader.lookup(term)
-            ?: BuiltInDictionary.generateMorphCandidates(term.lowercase())
+        val reader = getOrOpenMdx(path) ?: return null
+        val hit = reader.lookup(term) ?: if (' ' in term) null else {
+            BuiltInDictionary.generateMorphCandidates(term.lowercase())
                 .firstNotNullOfOrNull { reader.lookup(it) }
-            ?: return null
+        }
+        if (hit == null) return null
 
         val title = config.mdxTitle.ifBlank { reader.metadata.title }
         return LocalLookupResult(
@@ -218,40 +219,27 @@ class DictionaryManager(private val context: Context) {
         }
 
     private fun lookupInBuiltIn(config: AiConfig, term: String, startMs: Long): LocalLookupResult? {
-        val pair = try {
-            builtIn.lookup(term)
-        } catch (_: Exception) {
-            null
-        }
+        val pair = builtIn.lookup(term)
         if (pair != null) {
             val formatted = BuiltInDictionary.formatEntry(pair.first, pair.second, config.showEnglishDef)
             return LocalLookupResult(
                 headword = pair.first.word,
-                sourceLabel = "内置考研/GRE词库",
+                sourceLabel = "内置词库",
                 formattedText = formatted,
                 elapsedMs = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
             )
         }
 
         // v6.0.0: Offline fuzzy spell-correction for typos or minor OCR glitches
-        val fuzzy = try {
-            builtIn.lookupFuzzy(term)
-        } catch (_: Exception) {
-            null
-        } ?: return null
+        val fuzzy = builtIn.lookupFuzzy(term) ?: return null
 
         val (bestEntry, alternatives) = fuzzy
         val body = BuiltInDictionary.formatEntry(bestEntry, null, config.showEnglishDef)
-        val altHint = if (alternatives.isNotEmpty()) {
-            "\n\n相近拼写：${alternatives.joinToString(" · ")}"
-        } else {
-            ""
-        }
-        val formatted = "✨ 拼写纠错：$term → ${bestEntry.word}\n$body$altHint"
         return LocalLookupResult(
             headword = bestEntry.word,
-            sourceLabel = "拼写纠错 · 内置词库",
-            formattedText = formatted,
+            sourceLabel = "拼写建议 · 内置词库",
+            formattedText = body,
+            alternatives = alternatives,
             elapsedMs = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
         )
     }

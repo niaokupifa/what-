@@ -67,11 +67,7 @@ object CleanupManager {
         val cfg = repo.loadConfig()
 
         // 1. Prune expired non-starred history entries
-        val history = repo.loadHistory()
-        val (kept, removedCount) = pruneExpiredItems(history, cfg.historyRetentionDays, nowMs)
-        if (removedCount > 0) {
-            repo.saveHistory(kept)
-        }
+        val removedCount = repo.pruneExpiredHistory(cfg.historyRetentionDays, nowMs)
 
         // 2. Clean app cacheDir and stray .tmp / legacy DB files
         var freedBytes = 0L

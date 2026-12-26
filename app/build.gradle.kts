@@ -3,6 +3,9 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// Keep the Android 15 runtime download opt-in for the fast JVM suite.
+val uiSmoke = providers.gradleProperty("uiSmoke").isPresent
+
 android {
     namespace = "com.whatorb.app"
     compileSdk = 35
@@ -26,10 +29,13 @@ android {
     }
 
     buildTypes {
+        debug {
+            applicationIdSuffix = ".preview"
+            versionNameSuffix = "-preview"
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -50,7 +56,12 @@ android {
         viewBinding = true
     }
 
+    if (uiSmoke) {
+        sourceSets.getByName("test").java.srcDir("src/uiSmoke/java")
+    }
+
     testOptions {
+        unitTests.isIncludeAndroidResources = uiSmoke
         unitTests.isReturnDefaultValues = true
     }
 }
@@ -69,8 +80,12 @@ dependencies {
     // On-device offline Latin OCR (works without Google Play Services on all Android phones)
     implementation("com.google.mlkit:text-recognition:16.0.1")
 
+    if (uiSmoke) {
+        testImplementation("org.robolectric:robolectric:4.14.1")
+    }
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     testImplementation("org.json:json:20240303")
+    testImplementation("org.xerial:sqlite-jdbc:3.46.1.0")
 }

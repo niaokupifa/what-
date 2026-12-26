@@ -174,7 +174,7 @@ class SettingsFragment : Fragment() {
                 append("自定义 MDX 词典：").append(mdxText).append("\n")
                 append("临时缓存与垃圾：").append(CleanupManager.formatBytes(stats.cacheAndTempBytes)).append("\n")
                 append("查词记录 / 收藏：").append(stats.totalHistoryCount)
-                    .append(" 条（含 ").append(stats.starredCount).append(" 条永久收藏）")
+                    .append(" 条（含 ").append(stats.starredCount).append(" 条收藏）")
             }
 
             b.tvLastCleanup.text = if (cfg.lastCleanupTimestamp > 0L) {

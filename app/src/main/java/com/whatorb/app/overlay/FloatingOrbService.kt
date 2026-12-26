@@ -62,6 +62,11 @@ import com.whatorb.app.ocr.OcrTextRecognizer
 import com.whatorb.app.ocr.ScreenCaptureManager
 import com.whatorb.app.ocr.ScreenCapturePermissionActivity
 import com.whatorb.app.ocr.ScreenSelectionView
+import com.whatorb.app.databinding.OverlayChatBarBinding
+import com.whatorb.app.lens.SentenceXRayAnalyzer
+import com.whatorb.app.srs.SrsEngine
+import com.whatorb.app.ui.bindFavorite
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -72,7 +77,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.math.abs
 
@@ -104,6 +108,7 @@ class FloatingOrbService : Service() {
 
     // Chat bar overlay view & params
     private var chatBarView: View? = null
+    private var bar: OverlayChatBarBinding? = null
     private var chatBarParams: WindowManager.LayoutParams? = null
     private var isChatBarVisible = false
     private var isKeyboardFocused = false
@@ -124,13 +129,17 @@ class FloatingOrbService : Service() {
     private var etWordInput: EditText? = null
 
     // v9.0.0: Chain-Lookup navigation stack
-    private val lookupBackStack = ArrayDeque<String>()
+    private enum class Source { INPUT, OCR, CLIPBOARD, LINK }
+    private data class PreviousQuery(val text: String, val source: Source)
+    private val lookupBackStack = ArrayDeque<PreviousQuery>()
+    private var currentSource = Source.INPUT
 
     // Speech recognition & TTS
     private var speechRecognizer: SpeechRecognizer? = null
     private var isListening = false
     private var latestPartialText = ""
     private var currentQueryText = ""
+    private var resolvedTerm = ""
     private var currentSpeakTarget = ""
     private var currentAnswerText = ""
     private var activeQueryJob: Job? = null
@@ -246,13 +255,9 @@ class FloatingOrbService : Service() {
 
     override fun onDestroy() {
         _isRunning.value = false
+        mainHandler.removeCallbacksAndMessages(null)
         activeQueryJob?.cancel()
         stopListeningInternal()
-        try {
-            speechRecognizer?.destroy()
-        } catch (_: Exception) {
-        }
-        speechRecognizer = null
 
         try {
             tts?.stop()
@@ -599,21 +604,31 @@ class FloatingOrbService : Service() {
     private fun lookupClipboardWord() {
         ensureChatBarAttached()
         hideTextInput()
+        leaveReview()
+        stopListeningInternal()
+        activeQueryJob?.cancel()
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         val clipText = cm.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString()?.trim().orEmpty()
         if (clipText.isBlank()) {
             orbView?.orbState = OrbState.IDLE
             setStatusDotColor(Color.parseColor("#F59E0B"))
-            tvQuery?.text = "📋 剪贴板为空"
+            tvSourceBadge?.visibility = View.GONE
+            answerActionsRow?.visibility = View.GONE
+            tvQuery?.text = "剪贴板为空或暂不可读"
             answerScroll?.visibility = View.VISIBLE
-            tvAnswer?.text = "在任意软件里复制一个英文单词或句子，再长按悬浮球向左滑动即可秒查！"
+            tvAnswer?.text = "可以点键盘粘贴文本，也可以选中文字后点「${getString(R.string.popup_label)}」。"
             return
         }
-        submitQuery(clipText.take(260))
+        submitQuery(clipText.take(260), source = Source.CLIPBOARD)
     }
 
     private fun openQuickTypingBar() {
         ensureChatBarAttached()
+        leaveReview()
+        activeQueryJob?.cancel()
+        answerScroll?.visibility = View.GONE
+        answerActionsRow?.visibility = View.GONE
+        tvSourceBadge?.visibility = View.GONE
         stopListeningInternal()
         orbView?.orbState = OrbState.IDLE
         setStatusDotColor(Color.parseColor("#38BDF8"))
@@ -621,45 +636,51 @@ class FloatingOrbService : Service() {
         showTextInput()
     }
 
-    // --- NeuroRecall v4.0.0: Floating Micro-Review Flashcard ---
+    private fun leaveReview() {
+        bar?.btnOrbStar?.visibility = View.GONE
+        if (bar?.reviewRow?.visibility != View.VISIBLE) return
+        bar?.reviewRow?.visibility = View.GONE
+        answerScroll?.visibility = View.GONE
+        tvSourceBadge?.visibility = View.GONE
+        refreshRecentWordChips()
+    }
 
     private fun showFloatingMicroReview() {
         ensureChatBarAttached()
-        hideTextInput()
+        val views = bar ?: return
         activeQueryJob?.cancel()
+        stopListeningInternal()
+        hideTextInput()
+        lookupBackStack.clear()
+        currentQueryText = ""
+        currentSpeakTarget = ""
+        currentAnswerText = ""
+        views.btnBackWord.visibility = View.GONE
+        views.recentChipsScroll.visibility = View.GONE
+        views.answerActionsRow.visibility = View.GONE
+        views.btnOrbStar.visibility = View.GONE
+        views.answerScroll.visibility = View.VISIBLE
+        views.tvSourceBadge.visibility = View.VISIBLE
+        orbView?.orbState = OrbState.IDLE
+        setStatusDotColor(Color.parseColor("#A78BFA"))
 
-        val due = com.whatorb.app.srs.SrsEngine.getDueItems(settingsRepo.loadHistory())
+        val due = SrsEngine.getDueItems(settingsRepo.loadHistory())
         val card = due.firstOrNull()
-        answerScroll?.visibility = View.VISIBLE
-        tvSourceBadge?.visibility = View.VISIBLE
-
         if (card == null) {
-            orbView?.orbState = OrbState.ANSWERING
-            setStatusDotColor(Color.parseColor("#22C55E"))
-            tvQuery?.text = "🧠 艾宾浩斯微复习"
-            tvSourceBadge?.text = "今日待复习已全部清零"
-            tvAnswer?.text = "太棒了！当前没有到期需要复习的生词。\n平时用悬浮球查的新词会自动排入艾宾浩斯遗忘曲线。"
-            answerActionsRow?.visibility = View.GONE
+            views.reviewRow.visibility = View.GONE
+            views.tvQuery.text = "卡片复习"
+            views.tvSourceBadge.text = "暂无到期卡片"
+            views.tvAnswer.text = "新查的词和到期的卡片会出现在这里。"
             return
         }
 
-        orbView?.orbState = OrbState.ANSWERING
-        setStatusDotColor(Color.parseColor("#A78BFA"))
-        tvQuery?.text = "🧠 复习：${card.query}"
-        tvSourceBadge?.text = "${com.whatorb.app.srs.SrsEngine.masteryLabel(card)} · 剩余 ${due.size} 词"
-        currentQueryText = card.query
-        currentSpeakTarget = card.query
-        currentAnswerText = card.answer
-        tvAnswer?.text = card.answer
-        answerScroll?.post { answerScroll?.scrollTo(0, 0) }
-        answerActionsRow?.visibility = View.VISIBLE
-        btnAskAi?.visibility = View.VISIBLE
-
-        // Mark as reviewed (EASY) on tap of next micro-review or user can review full deck in 生词本 tab
-        settingsRepo.recordSrsReview(card.id, com.whatorb.app.srs.ReviewQuality.HARD)
+        views.tvQuery.text = "复习 · 剩余 ${due.size} 张"
+        views.tvSourceBadge.text = SrsEngine.masteryLabel(card)
+        FloatingReview(views, card) { quality ->
+            settingsRepo.recordSrsReview(card.id, quality)
+            showFloatingMicroReview()
+        }.show()
     }
-
-    // --- HawkEye v2.0.0 / v10.1.0: Zero-Prompt Drag-Box Screen OCR Flow ---
 
     private fun triggerBoxOcrMode() {
         dismissChatBar()
@@ -677,7 +698,7 @@ class FloatingOrbService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             Toast.makeText(
                 this,
-                "提示：在首页开启「永久免弹窗识屏」可彻底告别每次授权",
+                "请按系统提示授权截屏。也可在首页选择无障碍截图。",
                 Toast.LENGTH_LONG
             ).show()
         }
@@ -736,12 +757,13 @@ class FloatingOrbService : Service() {
         activeQueryJob = serviceScope.launch {
             // Temporarily hide orb so the captured region is 100% unobstructed
             orbView?.visibility = View.INVISIBLE
-            delay(110L)
-
-            val bitmap = com.whatorb.app.ocr.HawkEyeAccessibilityService.captureRegionIfAvailable(rect)
-                ?: screenCaptureManager.captureRegion(rect)
-
-            orbView?.visibility = View.VISIBLE
+            val bitmap = try {
+                delay(110L)
+                com.whatorb.app.ocr.HawkEyeAccessibilityService.captureRegionIfAvailable(rect)
+                    ?: screenCaptureManager.captureRegion(rect)
+            } finally {
+                orbView?.visibility = View.VISIBLE
+            }
 
             if (bitmap == null) {
                 if (com.whatorb.app.ocr.HawkEyeAccessibilityService.isAvailable()) {
@@ -759,13 +781,7 @@ class FloatingOrbService : Service() {
             answerScroll?.visibility = View.VISIBLE
             tvAnswer?.text = "正在提取英文并匹配词库…"
 
-            val recognized = try {
-                withContext(Dispatchers.Default) {
-                    ocrRecognizer.recognize(bitmap)
-                }
-            } finally {
-                bitmap.recycle()
-            }
+            val recognized = ocrRecognizer.recognizeAndRecycle(bitmap)
 
             if (recognized.isBlank()) {
                 orbView?.orbState = OrbState.IDLE
@@ -774,8 +790,6 @@ class FloatingOrbService : Service() {
                 tvAnswer?.text = "框选区域内未检测到英文文字，请尽量把目标单词完整框住后重试。"
                 return@launch
             }
-
-            submitQuery(recognized, ocrOrigin = true)
 
             // v10.0.0: Multi-Word Tap-Every-Word OCR Chips (一框扫一片，点哪个词出哪个词意思!)
             val boxedTokens = Regex("[A-Za-z]{3,24}")
@@ -787,6 +801,7 @@ class FloatingOrbService : Service() {
             if (boxedTokens.size >= 2) {
                 showBoxedWordChips(boxedTokens, recognized)
             }
+            submitQuery(recognized, source = Source.OCR)
         }
     }
 
@@ -818,11 +833,11 @@ class FloatingOrbService : Service() {
 
         for (word in tokens) {
             addPill("📌 $word", "#AA38BDF8") {
-                submitQuery(word, ocrOrigin = true, pushToBackStack = true)
+                submitQuery(word, source = Source.OCR, pushToBackStack = true)
             }
         }
         addPill("🔬 整句", "#AA8B5CF6") {
-            submitQuery(fullSentence, ocrOrigin = true, pushToBackStack = true)
+            submitQuery(fullSentence, source = Source.OCR, pushToBackStack = true)
         }
     }
 
@@ -884,6 +899,7 @@ class FloatingOrbService : Service() {
         val themedContext = ContextThemeWrapper(this, R.style.Theme_WhatOrb)
         val view = LayoutInflater.from(themedContext).inflate(R.layout.overlay_chat_bar, null)
 
+        bar = OverlayChatBarBinding.bind(view)
         btnBackWord = view.findViewById(R.id.btnBackWord)
         statusDot = view.findViewById(R.id.statusDot)
         tvQuery = view.findViewById(R.id.tvQuery)
@@ -903,7 +919,7 @@ class FloatingOrbService : Service() {
         btnBackWord?.setOnClickListener {
             if (lookupBackStack.isNotEmpty()) {
                 val prev = lookupBackStack.removeLast()
-                submitQuery(prev, pushToBackStack = false)
+                submitQuery(prev.text, source = prev.source)
             }
         }
         refreshRecentWordChips()
@@ -934,6 +950,7 @@ class FloatingOrbService : Service() {
                 hideTextInput()
             } else {
                 stopListeningInternal()
+                if (bar?.reviewRow?.visibility == View.VISIBLE) leaveReview()
                 orbView?.orbState = OrbState.IDLE
                 showTextInput()
             }
@@ -957,7 +974,7 @@ class FloatingOrbService : Service() {
         }
 
         btnAskAi?.setOnClickListener {
-            val q = currentQueryText.trim()
+            val q = resolvedTerm.ifBlank { currentQueryText }.trim()
             if (q.isNotEmpty()) {
                 streamFromAi(q)
             }
@@ -1064,6 +1081,14 @@ class FloatingOrbService : Service() {
             }
         }
         chatBarView = null
+        bar = null
+        btnBackWord = null
+        recentChipsScroll = null
+        recentChipsContainer = null
+        lookupBackStack.clear()
+        currentAnswerText = ""
+        currentSpeakTarget = ""
+        currentQueryText = ""
         chatBarParams = null
         statusDot = null
         tvQuery = null
@@ -1134,6 +1159,7 @@ class FloatingOrbService : Service() {
 
     private fun startVoiceListening(shadowingTarget: String? = null) {
         activeQueryJob?.cancel()
+        leaveReview()
         latestPartialText = ""
         if (shadowingTarget == null) {
             currentAnswerText = ""
@@ -1168,13 +1194,13 @@ class FloatingOrbService : Service() {
         fun handleSpokenResult(spoken: String) {
             if (shadowingTarget != null) {
                 val res = com.whatorb.app.voice.PronunciationScorer.score(shadowingTarget, spoken)
-                orbView?.orbState = OrbState.ANSWERING
+                orbView?.orbState = OrbState.IDLE
                 setStatusDotColor(
                     if (res.score >= 78) Color.parseColor("#22C55E") else Color.parseColor("#F59E0B")
                 )
-                tvQuery?.text = "🎙 跟读评测：$shadowingTarget"
+                tvQuery?.text = "跟读对照 · $shadowingTarget"
                 tvSourceBadge?.visibility = View.VISIBLE
-                tvSourceBadge?.text = "得分 ${res.score}/100 · ${res.grade}"
+                tvSourceBadge?.text = "识别匹配度 ${res.score}% · ${res.grade}"
                 answerScroll?.visibility = View.VISIBLE
                 tvAnswer?.text = res.feedback
                 answerActionsRow?.visibility = View.VISIBLE
@@ -1188,6 +1214,7 @@ class FloatingOrbService : Service() {
             speechRecognizer = recognizer
             recognizer.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {
+                    if (recognizer !== speechRecognizer) return
                     isListening = true
                     orbView?.orbState = OrbState.LISTENING
                     setStatusDotColor(Color.parseColor(if (shadowingTarget != null) "#EC4899" else "#38BDF8"))
@@ -1201,6 +1228,7 @@ class FloatingOrbService : Service() {
                 override fun onBeginningOfSpeech() {}
 
                 override fun onRmsChanged(rmsdB: Float) {
+                    if (recognizer !== speechRecognizer) return
                     val normalized = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
                     orbView?.setAudioLevel(normalized)
                 }
@@ -1208,11 +1236,13 @@ class FloatingOrbService : Service() {
                 override fun onBufferReceived(buffer: ByteArray?) {}
 
                 override fun onEndOfSpeech() {
+                    if (recognizer !== speechRecognizer) return
                     isListening = false
                     orbView?.setAudioLevel(0f)
                 }
 
                 override fun onError(error: Int) {
+                    if (recognizer !== speechRecognizer) return
                     isListening = false
                     orbView?.setAudioLevel(0f)
                     val fallbackText = latestPartialText.trim()
@@ -1234,6 +1264,7 @@ class FloatingOrbService : Service() {
                 }
 
                 override fun onResults(results: Bundle?) {
+                    if (recognizer !== speechRecognizer) return
                     isListening = false
                     orbView?.setAudioLevel(0f)
                     val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
@@ -1250,6 +1281,7 @@ class FloatingOrbService : Service() {
                 }
 
                 override fun onPartialResults(partialResults: Bundle?) {
+                    if (recognizer !== speechRecognizer) return
                     val partial = partialResults
                         ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         ?.firstOrNull()
@@ -1300,23 +1332,24 @@ class FloatingOrbService : Service() {
     private fun stopListeningInternal() {
         isListening = false
         orbView?.setAudioLevel(0f)
+        val active = speechRecognizer
+        speechRecognizer = null
         try {
-            speechRecognizer?.stopListening()
-            speechRecognizer?.cancel()
-            speechRecognizer?.destroy()
+            active?.cancel()
+            active?.destroy()
         } catch (_: Exception) {
         }
-        speechRecognizer = null
     }
 
     private fun refreshRecentWordChips() {
         val container = recentChipsContainer ?: return
         val scroll = recentChipsScroll ?: return
-        val recent = settingsRepo.loadHistory()
+        val recent = settingsRepo.loadHistory().asSequence()
             .map { it.query.trim() }
             .filter { it.length in 2..24 && !it.contains('\n') }
             .distinctBy { it.lowercase() }
             .take(5)
+            .toList()
         container.removeAllViews()
         if (recent.isEmpty()) {
             scroll.visibility = View.GONE
@@ -1342,7 +1375,7 @@ class FloatingOrbService : Service() {
                 }
                 layoutParams = lp
                 setOnClickListener {
-                    submitQuery(word, pushToBackStack = true)
+                    submitQuery(word, source = Source.LINK, pushToBackStack = true)
                 }
             }
             container.addView(chip)
@@ -1354,189 +1387,142 @@ class FloatingOrbService : Service() {
             text = text,
             currentWord = currentWord,
             onWordClick = { tappedWord ->
-                submitQuery(tappedWord, pushToBackStack = true)
+                submitQuery(tappedWord, source = Source.LINK, pushToBackStack = true)
             }
         )
     }
 
-    private fun submitQuery(query: String, ocrOrigin: Boolean = false, pushToBackStack: Boolean = false) {
-        config = settingsRepo.loadConfig()
+    private fun submitQuery(
+        query: String,
+        source: Source = Source.INPUT,
+        pushToBackStack: Boolean = false
+    ) {
+        val cfg = settingsRepo.loadConfig()
+        config = cfg
         ensureChatBarAttached()
+        leaveReview()
         activeQueryJob?.cancel()
-
         if (pushToBackStack && currentQueryText.isNotBlank() && !currentQueryText.equals(query, true)) {
-            lookupBackStack.addLast(currentQueryText)
+            lookupBackStack.addLast(PreviousQuery(currentQueryText, currentSource))
             if (lookupBackStack.size > 15) lookupBackStack.removeFirst()
         }
         btnBackWord?.visibility = if (lookupBackStack.isNotEmpty()) View.VISIBLE else View.GONE
-
+        currentSource = source
         currentQueryText = query
+        resolvedTerm = ""
         currentAnswerText = ""
         currentSpeakTarget = ""
-        tvQuery?.text = if (ocrOrigin) "📷 “$query”" else "“$query”"
+        tvQuery?.text = if (source == Source.OCR) "框选 · $query" else query
         tvSourceBadge?.visibility = View.GONE
         answerScroll?.visibility = View.VISIBLE
         answerActionsRow?.visibility = View.GONE
         btnAskAi?.visibility = View.GONE
-
-        if (config.lookupMode == LookupMode.AI_ONLY) {
-            streamFromAi(query, isSentence = com.whatorb.app.lens.SentenceXRayAnalyzer.isSentence(query))
-            return
-        }
-
-        // v3.0.0: Automatic Sentence X-Ray mode for boxed or spoken/typed multi-word English sentences!
-        if (com.whatorb.app.lens.SentenceXRayAnalyzer.isSentence(query)) {
-            orbView?.orbState = OrbState.THINKING
-            setStatusDotColor(Color.parseColor("#38BDF8"))
-            tvAnswer?.text = "🔬 正在离线扫描考研/GRE 难词与句法结构…"
-
-            activeQueryJob = serviceScope.launch {
-                val report = dictionaryManager.analyzeSentenceOffline(query)
-                val formatted = com.whatorb.app.lens.SentenceXRayAnalyzer.formatReport(report)
-                orbView?.orbState = OrbState.ANSWERING
-                setStatusDotColor(Color.parseColor("#22C55E"))
-                tvSourceBadge?.visibility = View.VISIBLE
-                val prefix = if (ocrOrigin) "📷 框选长难句 X-Ray · " else "🔬 离线长难句 X-Ray · "
-                tvSourceBadge?.text = "$prefix${report.elapsedMs}ms · 点蓝词跳查"
-
-                currentAnswerText = formatted
-                currentSpeakTarget = query
-                renderClickableOverlayAnswer(formatted, "")
-                answerScroll?.post { answerScroll?.scrollTo(0, 0) }
-                answerActionsRow?.visibility = View.VISIBLE
-                btnAskAi?.visibility = View.VISIBLE
-                settingsRepo.addHistoryItem(query.take(64), formatted)
-                refreshRecentWordChips()
-            }
-            return
-        }
-
         orbView?.orbState = OrbState.THINKING
         setStatusDotColor(Color.parseColor("#38BDF8"))
-        tvAnswer?.text = "正在本地秒查…"
+        tvAnswer?.text = "正在查询…"
 
         activeQueryJob = serviceScope.launch {
-            val localHit = dictionaryManager.lookupLocal(config, query)
-            if (localHit != null) {
-                orbView?.orbState = OrbState.ANSWERING
-                setStatusDotColor(Color.parseColor("#22C55E"))
+            val hit = dictionaryManager.lookupLocal(cfg, query)
+            if (hit != null) {
+                orbView?.orbState = OrbState.IDLE
+                setStatusDotColor(Color.parseColor(if (hit.isError) "#F59E0B" else "#22C55E"))
                 tvSourceBadge?.visibility = View.VISIBLE
-                val prefix = if (ocrOrigin) "📷 鹰眼识屏 · " else "⚡ "
-                tvSourceBadge?.text = "$prefix${localHit.sourceLabel} · ${localHit.elapsedMs}ms · 点蓝词连查"
-
-                currentAnswerText = localHit.formattedText
-                currentSpeakTarget = localHit.headword
-                renderClickableOverlayAnswer(currentAnswerText, localHit.headword)
-                answerScroll?.post { answerScroll?.scrollTo(0, 0) }
-
+                tvSourceBadge?.text = "${hit.sourceLabel} · ${hit.elapsedMs} ms"
+                if (hit.isError) {
+                    tvAnswer?.text = hit.formattedText
+                    return@launch
+                }
+                currentAnswerText = hit.formattedText
+                currentSpeakTarget = hit.headword
+                renderClickableOverlayAnswer(hit.linkedText, hit.headword)
+                answerScroll?.scrollTo(0, 0)
                 answerActionsRow?.visibility = View.VISIBLE
                 btnAskAi?.visibility = View.VISIBLE
-                settingsRepo.addHistoryItem(query, currentAnswerText)
-                refreshRecentWordChips()
-
-                if (config.autoSpeak) {
-                    speakText(localHit.headword)
-                }
+                resolvedTerm = hit.lookupTerm
+                rememberAnswer(hit.lookupTerm)
+                // OCR tokens share a row with recent lookups. Keep them until the user leaves the scan.
+                if (source != Source.OCR) refreshRecentWordChips()
+                if (cfg.autoSpeak && !hit.isSentence) speakText(hit.headword)
                 return@launch
             }
 
-            when (config.lookupMode) {
-                LookupMode.LOCAL_FIRST -> {
-                    if (config.apiKey.isNotBlank()) {
-                        streamFromAi(query)
-                    } else {
-                        orbView?.orbState = OrbState.IDLE
-                        setStatusDotColor(Color.parseColor("#F59E0B"))
-                        tvSourceBadge?.visibility = View.VISIBLE
-                        tvSourceBadge?.text = if (ocrOrigin) "📷 鹰眼识屏 · 离线未命中" else "离线词库未命中"
-                        tvAnswer?.text = "识别文本：$query\n\n本地词库未收录整句或冷门表达。在「词典」页填入 AI API Key 后即可自动解答。"
-                    }
-                }
-                LookupMode.MDX_ONLY -> {
-                    orbView?.orbState = OrbState.IDLE
-                    setStatusDotColor(Color.parseColor("#F59E0B"))
-                    tvSourceBadge?.visibility = View.VISIBLE
-                    tvSourceBadge?.text = "仅 MDX 词典模式"
-                    tvAnswer?.text = if (config.mdxFilePath.isBlank()) {
-                        "尚未导入 .mdx 词典文件。请在「词典」页导入牛津等 .mdx 文件，或切换为「本地秒查+AI」。"
-                    } else {
-                        "当前导入的 MDX 词典未收录「$query」。可点下方「AI详解」或切换模式。"
-                    }
-                    answerActionsRow?.visibility = View.VISIBLE
-                    btnAskAi?.visibility = View.VISIBLE
-                }
-                LookupMode.BUILTIN_ONLY -> {
-                    orbView?.orbState = OrbState.IDLE
-                    setStatusDotColor(Color.parseColor("#F59E0B"))
-                    tvSourceBadge?.visibility = View.VISIBLE
-                    tvSourceBadge?.text = "仅内置词库模式"
-                    tvAnswer?.text = "内置考研/GRE 词库未收录「$query」。可点下方「AI详解」或切换为「本地秒查+AI」。"
-                    answerActionsRow?.visibility = View.VISIBLE
-                    btnAskAi?.visibility = View.VISIBLE
-                }
-                LookupMode.AI_ONLY -> streamFromAi(query)
+            if (source == Source.INPUT && (cfg.lookupMode == LookupMode.AI_ONLY ||
+                    (cfg.lookupMode == LookupMode.LOCAL_FIRST && cfg.apiKey.isNotBlank()))) {
+                renderAi(query, cfg)
+                return@launch
             }
+            orbView?.orbState = OrbState.IDLE
+            setStatusDotColor(Color.parseColor("#F59E0B"))
+            tvSourceBadge?.visibility = View.VISIBLE
+            tvSourceBadge?.text = if (cfg.lookupMode == LookupMode.AI_ONLY) "等待确认" else "离线词典未命中"
+            tvAnswer?.text = when {
+                cfg.lookupMode == LookupMode.MDX_ONLY && cfg.mdxFilePath.isBlank() ->
+                    "请在「词典」页导入 .mdx 文件，或切换为「本地优先」。"
+                cfg.apiKey.isNotBlank() -> "点「AI 详解」后才会将文本发送给 ${cfg.provider.displayName}。"
+                else -> "请检查拼写，或在「词典」页切换词典、配置 AI。"
+            }
+            currentSpeakTarget = query
+            answerActionsRow?.visibility = View.VISIBLE
+            btnAskAi?.visibility = View.VISIBLE
         }
     }
 
-    private fun streamFromAi(query: String, isSentence: Boolean = com.whatorb.app.lens.SentenceXRayAnalyzer.isSentence(query)) {
-        config = settingsRepo.loadConfig()
-        activeQueryJob?.cancel()
+    private fun rememberAnswer(query: String) {
+        settingsRepo.addHistoryItem(query, currentAnswerText)
+        bar?.btnOrbStar?.bindFavorite(settingsRepo, query)
+    }
 
+    private fun streamFromAi(query: String) {
+        val cfg = settingsRepo.loadConfig()
+        if (cfg.apiKey.isBlank()) {
+            Toast.makeText(this, "请先在「词典」页填写 API Key", Toast.LENGTH_SHORT).show()
+            return
+        }
+        activeQueryJob?.cancel()
+        activeQueryJob = serviceScope.launch { renderAi(query, cfg) }
+    }
+
+    private suspend fun renderAi(query: String, cfg: AiConfig) {
+        if (cfg.apiKey.isBlank()) {
+            orbView?.orbState = OrbState.IDLE
+            setStatusDotColor(Color.parseColor("#F59E0B"))
+            tvAnswer?.text = "请在「词典」页填写 API Key，或切换为「本地优先」。"
+            return
+        }
         currentAnswerText = ""
-        currentSpeakTarget = ""
+        currentSpeakTarget = query
         setStatusDotColor(Color.parseColor("#8B5CF6"))
         orbView?.orbState = OrbState.THINKING
         tvSourceBadge?.visibility = View.VISIBLE
-        val modeTag = if (isSentence) "AI 长难句拆解" else "AI"
-        tvSourceBadge?.text = "✨ $modeTag · ${config.provider.displayName} (${config.model})"
+        val modeTag = if (SentenceXRayAnalyzer.isSentence(query)) "AI 长句拆解" else "AI 详解"
+        tvSourceBadge?.text = "$modeTag · ${cfg.provider.displayName}"
         answerScroll?.visibility = View.VISIBLE
         tvAnswer?.text = getString(R.string.status_thinking)
         answerActionsRow?.visibility = View.GONE
         btnAskAi?.visibility = View.GONE
-
-        if (config.apiKey.isBlank()) {
-            orbView?.orbState = OrbState.IDLE
-            setStatusDotColor(Color.parseColor("#F59E0B"))
-            tvAnswer?.text = "还没有配置 AI API Key。\n在「词典」页填入 DeepSeek / Gemini / OpenAI Key 即可开启 AI 详解。"
-            return
-        }
-
-        activeQueryJob = serviceScope.launch {
-            val buffer = StringBuilder()
-            try {
-                val flow = if (isSentence) {
-                    aiClient.askSentenceBreakdownStream(config, query)
-                } else {
-                    aiClient.askStream(config, query)
+        val buffer = StringBuilder()
+        try {
+            aiClient.explain(cfg, query).collect { chunk ->
+                if (buffer.isEmpty()) {
+                    orbView?.orbState = OrbState.ANSWERING
+                    setStatusDotColor(Color.parseColor("#22C55E"))
                 }
-                flow.collect { chunk ->
-                    if (buffer.isEmpty()) {
-                        orbView?.orbState = OrbState.ANSWERING
-                        setStatusDotColor(Color.parseColor("#22C55E"))
-                    }
-                    buffer.append(chunk)
-                    currentAnswerText = buffer.toString().trim()
-                    tvAnswer?.text = currentAnswerText
-                    answerScroll?.post {
-                        answerScroll?.fullScroll(View.FOCUS_DOWN)
-                    }
-                }
-
-                if (currentAnswerText.isNotEmpty()) {
-                    answerActionsRow?.visibility = View.VISIBLE
-                    btnAskAi?.visibility = View.GONE
-                    settingsRepo.addHistoryItem(query, currentAnswerText)
-                    if (config.autoSpeak) {
-                        speakText(currentAnswerText)
-                    }
-                }
-            } catch (e: Exception) {
-                orbView?.orbState = OrbState.IDLE
-                setStatusDotColor(Color.parseColor("#EF4444"))
-                tvAnswer?.text = e.message ?: "请求失败，请检查网络或 API Key"
+                buffer.append(chunk)
+                currentAnswerText = buffer.toString().trim()
+                tvAnswer?.text = currentAnswerText
             }
+            if (currentAnswerText.isNotEmpty()) {
+                answerActionsRow?.visibility = View.VISIBLE
+                rememberAnswer(query)
+                if (cfg.autoSpeak) speakText(currentAnswerText)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            setStatusDotColor(Color.parseColor("#EF4444"))
+            tvAnswer?.text = e.message ?: "请求失败，请检查网络或 API Key"
         }
+        orbView?.orbState = OrbState.IDLE
     }
 
     private fun speakText(text: String) {

@@ -14,11 +14,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.Executors
 import kotlin.coroutines.resume
 
-/**
- * Lightweight AccessibilityService used exclusively for zero-prompt, permanent screen capture
- * on Android 11+ (API 30+) via [AccessibilityService.takeScreenshot].
- * Once enabled by the user once in system settings, drag-box OCR never shows a permission dialog again.
- */
+/** Optional, user-triggered on-device screenshot and crop on Android 11+. */
 class HawkEyeAccessibilityService : AccessibilityService() {
 
     private val captureExecutor by lazy { Executors.newSingleThreadExecutor() }
@@ -61,7 +57,7 @@ class HawkEyeAccessibilityService : AccessibilityService() {
                                     val hwBmp = Bitmap.wrapHardwareBuffer(hwBuffer, colorSpace)
                                     val softBmp = hwBmp?.copy(Bitmap.Config.ARGB_8888, false)
                                     hwBmp?.recycle()
-                                    if (cont.isActive) cont.resume(softBmp)
+                                    if (cont.isActive) cont.resume(softBmp) else softBmp?.recycle()
                                 } catch (_: Exception) {
                                     if (cont.isActive) cont.resume(null)
                                 } finally {
@@ -81,16 +77,9 @@ class HawkEyeAccessibilityService : AccessibilityService() {
         } ?: return@withContext null
 
         try {
-            val pad = 8
-            val left = (region.left - pad).coerceIn(0, fullBitmap.width - 1)
-            val top = (region.top - pad).coerceIn(0, fullBitmap.height - 1)
-            val right = (region.right + pad).coerceIn(left + 1, fullBitmap.width)
-            val bottom = (region.bottom + pad).coerceIn(top + 1, fullBitmap.height)
-            Bitmap.createBitmap(fullBitmap, left, top, right - left, bottom - top)
+            cropSelection(fullBitmap, region)
         } catch (_: Exception) {
             null
-        } finally {
-            fullBitmap.recycle()
         }
     }
 

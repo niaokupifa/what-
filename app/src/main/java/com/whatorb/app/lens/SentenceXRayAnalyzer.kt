@@ -2,6 +2,7 @@ package com.whatorb.app.lens
 
 import com.whatorb.app.dict.BuiltInDictionary
 import com.whatorb.app.dict.DictEntry
+import com.whatorb.app.dict.WordQueryParser
 
 data class XRayWordHit(
     val surface: String,
@@ -24,7 +25,7 @@ data class SentenceXRayReport(
  */
 object SentenceXRayAnalyzer {
 
-    private val WORD_REGEX = Regex("[A-Za-z][A-Za-z'\\-]{2,}")
+    private val WORD_REGEX = Regex("[A-Za-z]+(?:['-][A-Za-z]+)*")
 
     private val STOP_WORDS = setOf(
         "the", "and", "for", "that", "with", "from", "this", "have", "are", "was", "were",
@@ -68,8 +69,10 @@ object SentenceXRayAnalyzer {
     fun isSentence(raw: String): Boolean {
         val trimmed = raw.trim()
         if (trimmed.isEmpty()) return false
-        val tokens = WORD_REGEX.findAll(trimmed).count()
-        return tokens >= 4
+        if (WORD_REGEX.findAll(trimmed).take(4).count() < 4) return false
+        val term = WordQueryParser.extractLookupTerm(trimmed)
+        // "What does entropy mean?" and "how to pronounce take off" are word requests.
+        return term == null || WORD_REGEX.findAll(term).take(4).count() == 4
     }
 
     fun analyzeOffline(text: String, dictionary: BuiltInDictionary): SentenceXRayReport {

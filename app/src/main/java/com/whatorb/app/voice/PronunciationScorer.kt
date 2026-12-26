@@ -29,16 +29,16 @@ object PronunciationScorer {
         val score = (similarity * 100.0).toInt().coerceIn(0, 100)
 
         val (grade, tip) = when {
-            score >= 92 -> "S 级 · 地道标准" to "发音非常清晰准确！"
-            score >= 78 -> "A 级 · 清晰自然" to "整体很棒，注意重音和尾音收口会更地道"
-            score >= 60 -> "B 级 · 基本准确" to "再听一遍原音并放慢语速跟读一次"
+            score >= 92 -> "S · 高度匹配" to "识别文本与目标接近。可再听原音，对照重音和节奏。"
+            score >= 78 -> "A · 大致匹配" to "整体很棒，注意重音和尾音收口会更地道"
+            score >= 60 -> "B · 部分匹配" to "再听一遍原音并放慢语速跟读一次"
             else -> "继续加油" to "识别结果与目标词偏差较大，建议先点「发音」再跟读"
         }
 
         return PronunciationResult(
             score = score,
             grade = grade,
-            feedback = "🎯 跟读得分：$score/100（$grade）\n目标：$target\n识别：$spoken\n建议：$tip"
+            feedback = "识别匹配度：$score/100（$grade）\n目标：$target\n识别：$spoken\n建议：$tip\n只比较识别文本，不评判音素或口音。"
         )
     }
 

@@ -3,8 +3,6 @@ package com.whatorb.app.dict
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import java.io.File
-import java.io.FileOutputStream
-import java.util.zip.GZIPInputStream
 
 data class DictEntry(
     val word: String,
@@ -27,15 +25,15 @@ class BuiltInDictionary(private val context: Context) {
     @Volatile
     private var db: SQLiteDatabase? = null
     private val lock = Any()
+    private var closed = false
 
     fun ensureReady(): SQLiteDatabase {
         db?.takeIf { it.isOpen }?.let { return it }
+        val dbFile = File(context.filesDir, DB_FILE_NAME)
+        DictionaryInstaller.install(dbFile) { context.assets.open(ASSET_ZDB_NAME) }
         synchronized(lock) {
             db?.takeIf { it.isOpen }?.let { return it }
-            val dbFile = File(context.filesDir, DB_FILE_NAME)
-            if (!dbFile.exists() || dbFile.length() < 10_000_000L) {
-                extractDatabase(dbFile)
-            }
+            check(!closed) { "词库已关闭" }
             val opened = SQLiteDatabase.openDatabase(
                 dbFile.absolutePath,
                 null,
@@ -76,7 +74,7 @@ class BuiltInDictionary(private val context: Context) {
     }
 
     /**
-     * Sub-millisecond prefix autocomplete:
+     * Prefix autocomplete:
      * 1) Prioritizes high-frequency / exam core words via covering partial index idx_core_sw(sw, rank).
      * 2) Supplements from the full 770,611-entry table for specialized terms and multi-word phrases.
      */
@@ -131,51 +129,15 @@ class BuiltInDictionary(private val context: Context) {
      * Stage 1 scans core vocabulary first for crisp, relevant fixes; Stage 2 falls back to full 770k entries.
      */
     fun lookupFuzzy(rawTerm: String): Pair<DictEntry, List<String>>? {
-        val term = rawTerm.trim().lowercase().replace(Regex("[^a-z]"), "")
-        if (term.length < 3) return null
-        val database = ensureReady()
-        val minLen = (term.length - 2).coerceAtLeast(2)
-        val maxLen = term.length + 2
-
-        // Stage 1: Core vocabulary candidates (fast & high-signal)
-        val coreCandidates = LinkedHashSet<String>()
-        val corePrefixes = buildList {
-            if (term.length >= 2) add(term.substring(0, 2))
-            add(term.substring(0, 1))
-        }
-        for (p in corePrefixes) {
-            val upper = p.dropLast(1) + (p.last() + 1)
-            database.rawQuery(
-                "SELECT sw FROM entries WHERE rank > 0 AND sw >= ? AND sw < ? AND length(sw) BETWEEN ? AND ? LIMIT 600",
-                arrayOf(p, upper, minLen.toString(), maxLen.toString())
-            ).use { c ->
-                while (c.moveToNext()) {
-                    coreCandidates.add(c.getString(0))
-                }
+        // Keep spaces, hyphens and digits. A phrase miss is not a misspelled single word.
+        val term = rawTerm.trim().lowercase()
+        val matches = FuzzyWordMatcher.candidates(term) { sql, args ->
+            ensureReady().rawQuery(sql, args).use { c ->
+                buildList { while (c.moveToNext()) add(c.getString(0)) }
             }
-            if (coreCandidates.size >= 60) break
         }
-
-        var matches = FuzzyWordMatcher.bestMatches(term, coreCandidates.toList(), maxDistance = 2, limit = 4)
-
-        // Stage 2: Full 770k dictionary fallback using 3-letter prefix for technical/rare words
-        if (matches.isEmpty()) {
-            val p3 = term.substring(0, minOf(3, term.length))
-            val upper3 = p3.dropLast(1) + (p3.last() + 1)
-            val fullCandidates = ArrayList<String>(256)
-            database.rawQuery(
-                "SELECT sw FROM entries WHERE sw >= ? AND sw < ? AND length(sw) BETWEEN ? AND ? LIMIT 600",
-                arrayOf(p3, upper3, minLen.toString(), maxLen.toString())
-            ).use { c ->
-                while (c.moveToNext()) {
-                    fullCandidates.add(c.getString(0))
-                }
-            }
-            matches = FuzzyWordMatcher.bestMatches(term, fullCandidates, maxDistance = 2, limit = 4)
-        }
-
         val bestWord = matches.firstOrNull() ?: return null
-        val bestEntry = queryExact(database, bestWord) ?: return null
+        val bestEntry = queryExact(ensureReady(), bestWord) ?: return null
         return bestEntry to matches.drop(1)
     }
 
@@ -235,37 +197,13 @@ class BuiltInDictionary(private val context: Context) {
 
     fun close() {
         synchronized(lock) {
+            closed = true
             try {
                 db?.close()
             } catch (_: Exception) {
             }
             db = null
         }
-    }
-
-    private fun extractDatabase(targetFile: File) {
-        // Remove older version database files when upgrading to v3 full dictionary
-        for (legacyName in LEGACY_DB_FILES) {
-            val legacyFile = File(context.filesDir, legacyName)
-            if (legacyFile.exists()) legacyFile.delete()
-        }
-
-        val tempFile = File(context.filesDir, "$DB_FILE_NAME.tmp")
-        context.assets.open(ASSET_ZDB_NAME).use { raw ->
-            GZIPInputStream(raw).use { gz ->
-                FileOutputStream(tempFile).use { out ->
-                    val buf = ByteArray(64 * 1024)
-                    while (true) {
-                        val n = gz.read(buf)
-                        if (n <= 0) break
-                        out.write(buf, 0, n)
-                    }
-                    out.flush()
-                }
-            }
-        }
-        if (targetFile.exists()) targetFile.delete()
-        tempFile.renameTo(targetFile)
     }
 
     private fun queryExact(database: SQLiteDatabase, sw: String): DictEntry? {

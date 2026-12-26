@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
+import android.view.View
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
@@ -15,6 +16,8 @@ import com.whatorb.app.data.SettingsRepository
 import com.whatorb.app.databinding.ActivityQuickPopupBinding
 import com.whatorb.app.dict.DictionaryManager
 import com.whatorb.app.lens.SentenceXRayAnalyzer
+import com.whatorb.app.ui.bindFavorite
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -60,17 +63,6 @@ class QuickLookupPopupActivity : AppCompatActivity() {
             }
         }
 
-        binding.btnPopupStar.setOnClickListener {
-            val top = settingsRepo.loadHistory().firstOrNull {
-                it.query.equals(currentQuery.take(64), ignoreCase = true)
-            }
-            if (top != null) {
-                val starred = settingsRepo.toggleStar(top.id)
-                binding.btnPopupStar.text = if (starred) "⭐ 已收藏" else "☆ 收藏"
-                Toast.makeText(this, if (starred) "已永久收藏到生词本" else "已取消收藏", Toast.LENGTH_SHORT).show()
-            }
-        }
-
         binding.btnPopupSpeak.setOnClickListener {
             val target = currentSpeakTarget.ifBlank { currentQuery }
             if (isTtsReady && target.isNotBlank()) {
@@ -93,6 +85,7 @@ class QuickLookupPopupActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         handleIncomingIntent(intent)
     }
 
@@ -113,50 +106,55 @@ class QuickLookupPopupActivity : AppCompatActivity() {
             finish()
             return
         }
+        lookupJob?.cancel()
+        tts?.stop()
         currentQuery = rawText
         currentSpeakTarget = rawText
         currentAnswer = ""
         binding.tvPopupWord.text = rawText
-        binding.tvPopupBadge.text = "正在秒查…"
+        binding.tvPopupBadge.text = "正在查询…"
         binding.tvPopupAnswer.text = ""
+        binding.popupScroll.scrollTo(0, 0)
         binding.btnPopupCopy.text = "复制"
+        binding.btnPopupStar.visibility = View.GONE
+        binding.btnPopupCopy.isEnabled = false
+        binding.btnPopupAi.isEnabled = true
 
         val cfg = settingsRepo.loadConfig()
-        lookupJob?.cancel()
         lookupJob = lifecycleScope.launch {
-            if (cfg.lookupMode != LookupMode.AI_ONLY && SentenceXRayAnalyzer.isSentence(rawText)) {
-                val report = dictionaryManager.analyzeSentenceOffline(rawText)
-                val formatted = SentenceXRayAnalyzer.formatReport(report)
-                currentAnswer = formatted
-                binding.tvPopupBadge.text = "🔬 划词长难句 X-Ray · ${report.elapsedMs}ms（点击任意蓝词可跳查）"
-                renderClickableAnswer(formatted, rawText)
-                settingsRepo.addHistoryItem(rawText.take(64), formatted)
+            val hit = dictionaryManager.lookupLocal(cfg, rawText)
+            if (hit != null) {
+                currentSpeakTarget = hit.headword
+                binding.tvPopupBadge.text = "${hit.sourceLabel} · ${hit.elapsedMs} ms"
+                if (hit.isError) {
+                    binding.tvPopupAnswer.text = hit.formattedText
+                    return@launch
+                }
+                currentAnswer = hit.formattedText
+                renderClickableAnswer(hit.linkedText, hit.headword)
+                currentQuery = hit.lookupTerm
+                rememberAnswer(hit.lookupTerm)
+                if (cfg.autoSpeak && isTtsReady && !hit.isSentence) {
+                    tts?.language = Locale.US
+                    tts?.speak(hit.headword, TextToSpeech.QUEUE_FLUSH, null, "popup_auto_tts")
+                }
                 return@launch
             }
 
-            if (cfg.lookupMode != LookupMode.AI_ONLY) {
-                val hit = dictionaryManager.lookupLocal(cfg, rawText)
-                if (hit != null) {
-                    currentSpeakTarget = hit.headword
-                    currentAnswer = hit.formattedText
-                    binding.tvPopupBadge.text = "⚡ 划词秒查 · ${hit.sourceLabel} · ${hit.elapsedMs}ms（点词可连查）"
-                    renderClickableAnswer(hit.formattedText, hit.headword)
-                    settingsRepo.addHistoryItem(rawText.take(64), hit.formattedText)
-                    if (cfg.autoSpeak && isTtsReady) {
-                        tts?.language = Locale.US
-                        tts?.speak(hit.headword, TextToSpeech.QUEUE_FLUSH, null, "popup_auto_tts")
-                    }
-                    return@launch
-                }
-            }
-
-            if (cfg.apiKey.isNotBlank() && (cfg.lookupMode == LookupMode.LOCAL_FIRST || cfg.lookupMode == LookupMode.AI_ONLY)) {
-                streamAiAnswer(rawText)
+            // This activity is exported. Receiving an intent is not consent to use a paid API.
+            binding.tvPopupBadge.text = if (cfg.lookupMode == LookupMode.AI_ONLY) "等待确认" else "本地词典未收录"
+            binding.tvPopupAnswer.text = if (cfg.apiKey.isNotBlank()) {
+                "点「AI 详解」后才会将文本发送给 ${cfg.provider.displayName}。"
             } else {
-                binding.tvPopupBadge.text = "本地词典未收录"
-                binding.tvPopupAnswer.text = "未在本地词典中查到「$rawText」。可在 App「词典」页填入 AI API Key 开启自动兜底。"
+                "请检查拼写，或在「词典」页配置 AI。"
             }
         }
+    }
+
+    private fun rememberAnswer(query: String) {
+        settingsRepo.addHistoryItem(query, currentAnswer)
+        binding.btnPopupStar.bindFavorite(settingsRepo, query)
+        binding.btnPopupCopy.isEnabled = true
     }
 
     private fun streamAiAnswer(query: String) {
@@ -169,26 +167,30 @@ class QuickLookupPopupActivity : AppCompatActivity() {
         val isSentence = SentenceXRayAnalyzer.isSentence(query)
         binding.tvPopupBadge.text = "✨ AI ${if (isSentence) "长难句拆解" else "详解"} · ${cfg.provider.displayName}"
         binding.tvPopupAnswer.text = "正在生成…"
+        binding.btnPopupAi.isEnabled = false
+        binding.btnPopupStar.visibility = View.GONE
+        binding.btnPopupCopy.isEnabled = false
+        binding.btnPopupCopy.text = "复制"
+        binding.popupScroll.scrollTo(0, 0)
+        currentAnswer = ""
 
         lookupJob = lifecycleScope.launch {
             val sb = StringBuilder()
             try {
-                val flow = if (isSentence) {
-                    aiClient.askSentenceBreakdownStream(cfg, query)
-                } else {
-                    aiClient.askStream(cfg, query)
-                }
-                flow.collect { chunk ->
+                aiClient.explain(cfg, query).collect { chunk ->
                     sb.append(chunk)
                     currentAnswer = sb.toString().trim()
                     binding.tvPopupAnswer.text = currentAnswer
                 }
                 if (currentAnswer.isNotBlank()) {
-                    settingsRepo.addHistoryItem(query.take(64), currentAnswer)
+                    rememberAnswer(query)
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 binding.tvPopupAnswer.text = e.message ?: "请求失败"
             }
+            binding.btnPopupAi.isEnabled = true
         }
     }
 
@@ -209,7 +211,7 @@ class QuickLookupPopupActivity : AppCompatActivity() {
         internal fun extractTextFromIntent(intent: Intent?): String {
             if (intent == null) return ""
             val fromProcess = intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString()
-            val fromSend = intent.getStringExtra(Intent.EXTRA_TEXT)
+            val fromSend = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
             return (fromProcess ?: fromSend).orEmpty().trim().take(400)
         }
     }

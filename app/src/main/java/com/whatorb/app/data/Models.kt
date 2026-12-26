@@ -41,10 +41,13 @@ enum class LookupMode(
     val id: String,
     val displayName: String
 ) {
-    LOCAL_FIRST("local_first", "本地秒查+AI"),
+    LOCAL_FIRST("local_first", "本地优先"),
     BUILTIN_ONLY("builtin_only", "仅内置词库"),
     MDX_ONLY("mdx_only", "仅MDX词典"),
-    AI_ONLY("ai_only", "纯AI大模型");
+    AI_ONLY("ai_only", "仅 AI");
+
+    val usesBuiltIn get() = this == LOCAL_FIRST || this == BUILTIN_ONLY
+    val usesMdx get() = this == LOCAL_FIRST || this == MDX_ONLY
 
     companion object {
         fun fromId(id: String?): LookupMode =

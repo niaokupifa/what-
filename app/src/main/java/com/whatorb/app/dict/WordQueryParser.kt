@@ -7,8 +7,10 @@ package com.whatorb.app.dict
 object WordQueryParser {
 
     private val COMPARISON_HINTS = listOf(
-        "区别", "不同", "对比", "辨析", "用法区别", "造句", "例句", "翻译这段", "difference between", "vs"
+        "区别", "不同", "对比", "辨析", "用法区别", "造句", "例句", "翻译这段", "difference between"
     )
+
+    private val VERSUS = Regex("""\bvs\b""", RegexOption.IGNORE_CASE)
 
     private val EN_QUESTION_PREFIXES = listOf(
         Regex("^(?i)what\\s+(does|is|do|means?)\\s+"),
@@ -36,24 +38,24 @@ object WordQueryParser {
 
         val lower = trimmed.lowercase()
         // Multi-word comparison / grammar questions should go to AI when available
-        if (COMPARISON_HINTS.any { lower.contains(it) }) {
+        if (VERSUS.containsMatchIn(lower) || COMPARISON_HINTS.any { lower.contains(it) }) {
             return null
         }
 
         // Case 1: Pure English input (e.g. "ephemeral", "take off", "a piece of cake", "what does serendipity mean?")
         if (!containsChinese(trimmed)) {
-            var cleaned = trimmed.trim(' ', '?', '!', '.', ',', '"', '\'', '“', '”')
+            var cleaned = trimmed.trim(' ', '?', '!', '.', ',', '？', '。', '！', '"', '\'', '“', '”')
             for (prefix in EN_QUESTION_PREFIXES) {
                 cleaned = prefix.replace(cleaned, "")
             }
             for (suffix in EN_QUESTION_SUFFIXES) {
                 cleaned = suffix.replace(cleaned, "")
             }
-            cleaned = cleaned.trim(' ', '?', '!', '.', ',', '"', '\'', '“', '”')
+            cleaned = cleaned.trim(' ', '?', '!', '.', ',', '？', '。', '！', '"', '\'', '“', '”')
             val words = cleaned.split(Regex("\\s+")).filter { it.isNotBlank() }
             if (words.isEmpty() || words.size > 4) return null
             if (!cleaned.any { it in 'a'..'z' || it in 'A'..'Z' }) return null
-            return cleaned
+            return words.joinToString(" ")
         }
 
         // Case 2: Mixed Chinese + English speech (e.g. "ephemeral 是什么意思", "这个词 ubiquitous 怎么读")
@@ -77,10 +79,10 @@ object WordQueryParser {
         val lower = trimmed.lowercase()
         if (COMPARISON_HINTS.any { lower.contains(it) }) return null
 
-        var cleaned = trimmed
+        val cleaned = trimmed
             .replace(Regex("^(请问|帮我查一下|查一下|查查|告诉我|我想知道)"), "")
             .replace(Regex("(用英语怎么说|用英文怎么说|英语怎么说|英文怎么说|怎么用英文说|的英文是什么|的英语是什么|英文是什么|英语是什么|用英文怎么写|的英文|的英语|英文|英语|翻译成英文|怎么翻译)[？?。!！]*$"), "")
-            .trim(' ', '？', '?', '。', '，', ',', '“', '”', '"', '的')
+            .trim(' ', '？', '?', '。', '，', ',', '“', '”', '"')
 
         return cleaned.takeIf { it.length in 1..8 && containsChinese(it) }
     }

@@ -64,7 +64,7 @@ class HistoryFragment : Fragment() {
                 val nowStarred = host.settingsRepo.toggleStar(item.id)
                 Toast.makeText(
                     requireContext(),
-                    if (nowStarred) "已收藏（永久保留，不会自动过期）" else "已取消收藏",
+                    if (nowStarred) "已收藏，不会自动清理" else "已取消收藏",
                     Toast.LENGTH_SHORT
                 ).show()
                 refreshList()
@@ -175,9 +175,9 @@ class HistoryFragment : Fragment() {
         b.flashcardPanel.visibility = View.VISIBLE
         val card = reviewQueue.firstOrNull()
         if (card == null) {
-            b.tvFlashcardMastery.text = "艾宾浩斯计划已完成"
+            b.tvFlashcardMastery.text = "本轮已完成"
             b.tvFlashcardRemain.text = "今日清零"
-            b.tvFlashcardWord.text = "今日待复习已全部掌握 🎉"
+            b.tvFlashcardWord.text = "暂时没有到期卡片"
             b.tvFlashcardBack.visibility = View.GONE
             b.btnRevealCard.visibility = View.GONE
             b.flashcardGradeRow.visibility = View.GONE
@@ -197,9 +197,9 @@ class HistoryFragment : Fragment() {
         val b = _binding ?: return
         val cfg = host.settingsRepo.loadConfig()
         b.tvRetentionNotice.text = if (cfg.historyRetentionDays > 0) {
-            "未收藏记录将在 ${cfg.historyRetentionDays} 天后自动清理 · 点 ⭐ 收藏可永久保留"
+            "未收藏最多保留 120 条，${cfg.historyRetentionDays} 天后清理。收藏不会自动清理。"
         } else {
-            "已关闭自动过期清理（可在「设置」页随时修改清理周期）"
+            "未收藏保留最近 120 条，无时间限制。收藏不会自动清理。"
         }
 
         val all = host.settingsRepo.loadHistory()
@@ -220,7 +220,7 @@ class HistoryFragment : Fragment() {
         b.tvHistoryEmpty.visibility = if (filtered.isEmpty()) View.VISIBLE else View.GONE
         if (filtered.isEmpty()) {
             b.tvHistoryEmpty.text = when {
-                starredOnly -> "还没有收藏的生词\n点击任意查词卡片右上角的 ☆ 即可永久收藏"
+                starredOnly -> "还没有收藏的生词\n点击任意查词卡片右上角的 ☆ 即可收藏"
                 filterText.isNotEmpty() -> "没有匹配「$filterText」的记录"
                 else -> "还没有查词记录\n开启悬浮球或在首页快捷查词试试吧！"
             }

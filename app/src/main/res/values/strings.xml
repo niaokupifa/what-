@@ -9,5 +9,8 @@
     <string name="status_listening">正在聆听，请说出单词或问题…</string>
     <string name="status_thinking">正在思考释义…</string>
     <string name="status_ready">点一下说话，或点键盘打字</string>
-    <string name="accessibility_service_desc">仅用于在你「长按右滑框选识屏」时免弹窗截取选框内的英文单词进行离线查词，开启一次后永久免重复授权，不读取或上传任何隐私内容。</string>
+    <string name="accessibility_service_desc">框选确认后，服务会截取屏幕并在本机裁剪、识别选区文字。截图不上传。主动使用 AI 会向所选服务发送查询文本。你可以随时在系统设置里停用此权限。</string>
+    <string name="popup_label">What? 查词</string>
+    <string name="capture_label">What? 悬浮词灵 · 框选识屏</string>
+    <string name="capture_hint">请在「已下载的应用 / 已安装的服务」中打开「%1$s」</string>
 </resources>

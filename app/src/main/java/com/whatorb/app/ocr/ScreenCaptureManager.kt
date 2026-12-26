@@ -13,6 +13,7 @@ import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Handler
 import android.os.Looper
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -47,12 +48,13 @@ class ScreenCaptureManager(private val context: Context) {
 
         projection.registerCallback(object : MediaProjection.Callback() {
             override fun onStop() {
-                release()
+                if (mediaProjection === projection) release()
             }
         }, mainHandler)
 
         return try {
             val reader = ImageReader.newInstance(screenWidth, screenHeight, PixelFormat.RGBA_8888, 2)
+            imageReader = reader
             val display = projection.createVirtualDisplay(
                 "WhatOrbPersistentCapture",
                 screenWidth,
@@ -64,7 +66,6 @@ class ScreenCaptureManager(private val context: Context) {
                 mainHandler
             )
             mediaProjection = projection
-            imageReader = reader
             virtualDisplay = display
             captureWidth = screenWidth
             captureHeight = screenHeight
@@ -105,35 +106,22 @@ class ScreenCaptureManager(private val context: Context) {
             }
 
             val validImage = image ?: return@withContext null
-            val fullBitmap = try {
+            try {
                 val plane = validImage.planes[0]
-                val buffer = plane.buffer
-                val pixelStride = plane.pixelStride
-                val rowStride = plane.rowStride
-                val rowPadding = rowStride - pixelStride * w
-
-                val rawBmp = Bitmap.createBitmap(
-                    w + rowPadding / pixelStride,
-                    h,
-                    Bitmap.Config.ARGB_8888
-                )
-                rawBmp.copyPixelsFromBuffer(buffer)
-                val cleanFull = Bitmap.createBitmap(rawBmp, 0, 0, w, h)
-                rawBmp.recycle()
-                cleanFull
+                // Clamp to the real display width, never to the padded row width.
+                val padded = Bitmap.createBitmap(plane.rowStride / plane.pixelStride, h, Bitmap.Config.ARGB_8888)
+                try {
+                    padded.copyPixelsFromBuffer(plane.buffer)
+                } catch (e: Exception) {
+                    padded.recycle()
+                    throw e
+                }
+                cropSelection(padded, region, w)
             } finally {
                 validImage.close()
             }
-
-            val pad = 8
-            val left = (region.left - pad).coerceIn(0, fullBitmap.width - 1)
-            val top = (region.top - pad).coerceIn(0, fullBitmap.height - 1)
-            val right = (region.right + pad).coerceIn(left + 1, fullBitmap.width)
-            val bottom = (region.bottom + pad).coerceIn(top + 1, fullBitmap.height)
-
-            val cropped = Bitmap.createBitmap(fullBitmap, left, top, right - left, bottom - top)
-            fullBitmap.recycle()
-            cropped
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: SecurityException) {
             release()
             null
@@ -155,10 +143,11 @@ class ScreenCaptureManager(private val context: Context) {
         }
         imageReader = null
 
+        val old = mediaProjection
+        mediaProjection = null
         try {
-            mediaProjection?.stop()
+            old?.stop()
         } catch (_: Exception) {
         }
-        mediaProjection = null
     }
 }

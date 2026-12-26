@@ -7,6 +7,18 @@ import org.junit.Test
 class FuzzyWordMatcherTest {
 
     @Test
+    fun longWordsUseBoundedBatchesAndMergeTheRankedResults() {
+        val word = "abcdefghijklmnopqrstuvwxyz"
+        val first = "a$word"
+        val second = "${word}z"
+        val candidates = FuzzyWordMatcher.candidates(word) { _, args ->
+            assertTrue(args.size in 1..800)
+            listOf(second, first).filter { it in args }
+        }
+        assertEquals(listOf(second, first), candidates)
+    }
+
+    @Test
     fun correctsCommonTyposAndOcrGlitches() {
         val candidates = listOf("ubiquitous", "ubiquity", "ephemeral", "paradigm", "accommodate", "receive")
 

@@ -240,7 +240,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:text="自动清理超过设定天数的未收藏查词记录与临时缓存垃圾（带 ⭐ 收藏的生词会被永久保护）。"
+                android:text="最多保留最近 120 条未收藏记录，超过设定天数会清理。收藏不计入上限，不会自动过期。"
                 android:textColor="@color/text_secondary"
                 android:textSize="12sp" />
 
@@ -357,7 +357,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
                 android:lineSpacingExtra="3dp"
-                android:text="版本：v11.0.0（典藏书卷美学 · 多任务零卡顿旗舰版）\n全新 Midnight Folio 书卷排版与居中大光球直启舞台；重构悬浮球低帧节能、息屏零唤醒、进程级内存缓存与 onTrimMemory 自适应瘦身，多应用同开流畅不卡顿！"
+                android:text="离线词库来自 ECDICT。历史和收藏保存在本机，不会自动同步。卸载前请在生词本导出需保留的词条。跟读只比较识别文本，系统语音服务可能联网。"
                 android:textColor="@color/text_secondary"
                 android:textSize="12.5sp" />
         </LinearLayout>

@@ -15,7 +15,7 @@
         android:paddingEnd="22dp"
         android:paddingBottom="28dp">
 
-        <!-- Book Running Header (书眉) -->
+        <!-- Mode and search stay above the orb controls. -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -27,39 +27,143 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:fontFamily="serif"
-                android:letterSpacing="0.18"
-                android:text="VOL. XI  ·  典藏词卷"
+                android:letterSpacing="0.08"
+                android:text="WHAT?   /   悬浮词灵"
                 android:textColor="@color/book_gold"
-                android:textSize="10.5sp"
+                android:textSize="14sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/tvHomeModePill"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:background="@drawable/bg_pill_gradient"
+                android:background="@drawable/bg_card"
                 android:paddingStart="11dp"
                 android:paddingTop="4dp"
                 android:paddingEnd="11dp"
                 android:paddingBottom="4dp"
-                android:text="本地秒查+AI"
-                android:textColor="@color/book_ivory"
+                android:text="本地优先"
+                android:textColor="@color/accent_cyan"
                 android:textSize="11sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- Fine antique-gold book rule -->
-        <View
+        <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="0.8dp"
-            android:layout_marginTop="10dp"
-            android:background="@color/book_gold_rule" />
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-        <!-- Open Book-Cover Centerpiece Stage (无小框束缚，全幅典藏封面主舞台) -->
+            <EditText
+                android:id="@+id/etQuickSearch"
+                android:layout_width="0dp"
+                android:layout_height="50dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_search_glow"
+                android:hint="查英文、中文或句子"
+                android:imeOptions="actionSearch"
+                android:inputType="textNoSuggestions"
+                android:maxLines="1"
+                android:paddingStart="15dp"
+                android:paddingEnd="14dp"
+                android:textColor="@color/book_ivory"
+                android:textColorHint="@color/text_muted"
+                android:textSize="15sp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnQuickSearch"
+                android:layout_width="wrap_content"
+                android:layout_height="50dp"
+                android:layout_marginStart="8dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minWidth="70dp"
+                android:text="查词"
+                android:textColor="@color/bg_primary"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                app:backgroundTint="@color/book_gold"
+                app:cornerRadius="18dp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/suggestionList"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:background="@drawable/bg_card"
+            android:orientation="vertical"
+            android:paddingTop="4dp"
+            android:paddingBottom="4dp"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/tvQuickSource"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:fontFamily="serif"
+            android:textColor="@color/book_gold"
+            android:textSize="11.5sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
+        <com.google.android.material.chip.ChipGroup
+            android:id="@+id/spellingAlternatives"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:visibility="gone"
+            app:chipSpacingHorizontal="6dp"
+            app:chipSpacingVertical="0dp" />
+
+        <TextView
+            android:id="@+id/tvQuickResult"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:lineSpacingExtra="5dp"
+            android:textIsSelectable="true"
+            android:textColor="@color/book_ivory"
+            android:textSize="16sp"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:id="@+id/quickActions"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/btnQuickStar"
+                style="@style/WhatOrb.Action"
+                android:text="☆ 收藏"
+                android:textColor="@color/book_gold" />
+
+            <TextView
+                android:id="@+id/btnQuickAi"
+                style="@style/WhatOrb.Action"
+                android:layout_marginStart="8dp"
+                android:text="AI 详解"
+                android:textColor="@color/accent_cyan" />
+        </LinearLayout>
+
+        <com.whatorb.app.graph.WordGraphView
+            android:id="@+id/wordGraphView"
+            android:layout_width="match_parent"
+            android:layout_height="196dp"
+            android:layout_marginTop="10dp"
+            android:visibility="gone" />
+
+        <!-- Optional floating control -->
         <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp">
+            android:layout_marginTop="16dp"
+            android:background="@drawable/bg_card"
+            android:clipToOutline="true">
 
             <com.whatorb.app.ui.AuroraAmbientView
                 android:layout_width="match_parent"
@@ -70,37 +174,15 @@
                 android:layout_height="wrap_content"
                 android:gravity="center_horizontal"
                 android:orientation="vertical"
-                android:paddingTop="18dp"
-                android:paddingBottom="22dp">
-
-                <!-- Book Cover Title & Epigraph -->
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:fontFamily="serif"
-                    android:letterSpacing="0.04"
-                    android:text="What? 悬浮词灵"
-                    android:textColor="@color/book_ivory"
-                    android:textSize="29sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="5dp"
-                    android:fontFamily="serif"
-                    android:letterSpacing="0.06"
-                    android:text="一页随身词海  ·  悬于指尖的星光"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="12sp"
-                    android:textStyle="italic" />
+                android:paddingTop="4dp"
+                android:paddingBottom="14dp">
 
                 <!-- Prominent Centerpiece Breathing Orb (直接点击亦可唤醒/收起) -->
                 <com.whatorb.app.overlay.SiriOrbView
                     android:id="@+id/previewOrb"
-                    android:layout_width="118dp"
-                    android:layout_height="118dp"
-                    android:layout_marginTop="18dp"
+                    android:layout_width="94dp"
+                    android:layout_height="94dp"
+                    android:layout_marginTop="6dp"
                     android:clickable="true"
                     android:contentDescription="点击开启或关闭桌面悬浮球"
                     android:focusable="true" />
@@ -112,7 +194,7 @@
                     android:layout_marginTop="8dp"
                     android:fontFamily="serif"
                     android:gravity="center"
-                    android:text="词灵静候书页间 · 一键召唤至桌面"
+                    android:text="长按悬浮球，滑向对应功能后松手"
                     android:textColor="@color/text_secondary"
                     android:textSize="13sp" />
 
@@ -120,10 +202,10 @@
                 <TextView
                     android:id="@+id/btnToggleOrb"
                     android:layout_width="match_parent"
-                    android:layout_height="56dp"
-                    android:layout_marginStart="6dp"
-                    android:layout_marginTop="16dp"
-                    android:layout_marginEnd="6dp"
+                    android:layout_height="50dp"
+                    android:layout_marginStart="16dp"
+                    android:layout_marginTop="12dp"
+                    android:layout_marginEnd="16dp"
                     android:background="@drawable/bg_folio_cta"
                     android:clickable="true"
                     android:elevation="10dp"
@@ -131,7 +213,7 @@
                     android:foreground="?attr/selectableItemBackgroundBorderless"
                     android:gravity="center"
                     android:letterSpacing="0.05"
-                    android:text="✦  启动桌面悬浮词灵"
+                    android:text="开启悬浮球"
                     android:textColor="@color/book_ivory"
                     android:textSize="16sp"
                     android:textStyle="bold" />
@@ -140,17 +222,11 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="9dp"
-                    android:text="点击上方光球或按钮即可唤醒 · 多应用同开流畅不卡顿"
-                    android:textColor="@color/text_muted"
+                    android:text="只在这里查词，无需开启悬浮窗或麦克风"
+                    android:textColor="@color/text_secondary"
                     android:textSize="11sp" />
             </LinearLayout>
         </FrameLayout>
-
-        <!-- Ex-Libris Bookplate Metrics Ledger (藏书印记横栏 · 告别拥挤小方块) -->
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="0.8dp"
-            android:background="@color/book_rule" />
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -180,7 +256,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:text="全量藏词"
+                    android:text="离线词条"
                     android:textColor="@color/text_muted"
                     android:textSize="11sp" />
             </LinearLayout>
@@ -211,7 +287,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:text="累计查词"
+                    android:text="已有记录"
                     android:textColor="@color/text_muted"
                     android:textSize="11sp" />
             </LinearLayout>
@@ -242,7 +318,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:text="星标典藏"
+                    android:text="已收藏"
                     android:textColor="@color/text_muted"
                     android:textSize="11sp" />
             </LinearLayout>
@@ -253,118 +329,13 @@
             android:layout_height="0.8dp"
             android:background="@color/book_rule" />
 
-        <!-- CHAPTER I: Editorial Instant Lookup (卷首速查) -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
-            android:fontFamily="serif"
-            android:letterSpacing="0.14"
-            android:text="CHAPTER I  ·  卷首速查"
-            android:textColor="@color/book_gold"
-            android:textSize="11sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:text="英汉双向 · 36.6 万短语 · 模糊纠错 · 长难句透视"
-            android:textColor="@color/text_muted"
-            android:textSize="11.5sp" />
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <EditText
-                android:id="@+id/etQuickSearch"
-                android:layout_width="0dp"
-                android:layout_height="46dp"
-                android:layout_weight="1"
-                android:background="@drawable/bg_search_glow"
-                android:hint="输英文词组、输中文或粘贴长句…"
-                android:imeOptions="actionSearch"
-                android:inputType="text"
-                android:maxLines="1"
-                android:paddingStart="15dp"
-                android:paddingEnd="14dp"
-                android:textColor="@color/book_ivory"
-                android:textColorHint="@color/text_muted"
-                android:textSize="13.5sp" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnQuickSearch"
-                android:layout_width="wrap_content"
-                android:layout_height="46dp"
-                android:layout_marginStart="8dp"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
-                android:minWidth="70dp"
-                android:text="查阅"
-                android:textColor="@color/book_ivory"
-                android:textSize="13.5sp"
-                android:textStyle="bold"
-                app:backgroundTint="@color/accent_indigo"
-                app:cornerRadius="18dp" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:id="@+id/suggestionList"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:background="@drawable/bg_card"
-            android:orientation="vertical"
-            android:paddingTop="4dp"
-            android:paddingBottom="4dp"
-            android:visibility="gone" />
-
-        <TextView
-            android:id="@+id/tvQuickSource"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:fontFamily="serif"
-            android:textColor="@color/book_gold"
-            android:textSize="11.5sp"
-            android:textStyle="bold"
-            android:visibility="gone" />
-
-        <TextView
-            android:id="@+id/tvQuickResult"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:lineSpacingExtra="4.5dp"
-            android:textColor="@color/book_ivory"
-            android:textSize="14sp"
-            android:visibility="gone" />
-
-        <com.whatorb.app.graph.WordGraphView
-            android:id="@+id/wordGraphView"
-            android:layout_width="match_parent"
-            android:layout_height="196dp"
-            android:layout_marginTop="10dp"
-            android:visibility="gone" />
-
-        <!-- CHAPTER II: Radial Wheel Gesture Bookmark (掌上轮盘指法) -->
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="0.8dp"
-            android:layout_marginTop="24dp"
-            android:background="@color/book_rule" />
-
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="20dp"
             android:fontFamily="serif"
             android:letterSpacing="0.14"
-            android:text="CHAPTER II  ·  掌上坍缩轮盘指法"
+            android:text="悬浮球手势"
             android:textColor="@color/book_gold"
             android:textSize="11sp"
             android:textStyle="bold" />
@@ -373,7 +344,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:text="长按悬浮球向内坍缩，不抬手滑向四方发光扇区松手即达"
+            android:text="轻触可语音查词，长按后向四个方向滑动。"
             android:textColor="@color/text_muted"
             android:textSize="11.5sp" />
 
@@ -410,7 +381,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="右扇 · 框选识屏"
+                        android:text="右滑 · 框选识屏"
                         android:textColor="@color/accent_cyan"
                         android:textSize="13sp"
                         android:textStyle="bold" />
@@ -448,7 +419,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="左扇 · 剪贴板秒查"
+                        android:text="左滑 · 剪贴板"
                         android:textColor="@color/accent_pink"
                         android:textSize="13sp"
                         android:textStyle="bold" />
@@ -457,7 +428,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
-                        android:text="复制任意生词即刻出解"
+                        android:text="查询已复制的文本"
                         android:textColor="@color/text_secondary"
                         android:textSize="11.5sp" />
                 </LinearLayout>
@@ -493,7 +464,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="下扇 · 极速打字查"
+                        android:text="下滑 · 打字查词"
                         android:textColor="@color/accent_violet"
                         android:textSize="13sp"
                         android:textStyle="bold" />
@@ -502,7 +473,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
-                        android:text="1ms 高频联想 + 拼写纠错"
+                        android:text="支持英文拼写纠错"
                         android:textColor="@color/text_secondary"
                         android:textSize="11.5sp" />
                 </LinearLayout>
@@ -531,7 +502,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="上扇 · 艾宾浩斯复习"
+                        android:text="上滑 · 复习卡片"
                         android:textColor="@color/status_ok"
                         android:textSize="13sp"
                         android:textStyle="bold" />
@@ -540,7 +511,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
-                        android:text="桌面碎片时间秒刷词卡"
+                        android:text="看答案后自评难度"
                         android:textColor="@color/text_secondary"
                         android:textSize="11.5sp" />
                 </LinearLayout>
@@ -560,7 +531,7 @@
             android:layout_marginTop="20dp"
             android:fontFamily="serif"
             android:letterSpacing="0.14"
-            android:text="CHAPTER III  ·  随身权限书签"
+            android:text="按需开启权限"
             android:textColor="@color/book_gold"
             android:textSize="11sp"
             android:textStyle="bold" />
@@ -582,7 +553,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="悬浮窗权限（必须）"
+                    android:text="悬浮窗（跨应用查词）"
                     android:textColor="@color/book_ivory"
                     android:textSize="14sp" />
 
@@ -630,7 +601,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="永久免弹窗识屏（强烈推荐）"
+                    android:text="无障碍截图（可选）"
                     android:textColor="@color/accent_cyan"
                     android:textSize="14sp"
                     android:textStyle="bold" />
@@ -640,7 +611,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:text="未开启 · 开一次后拉框识屏永久不再弹授权"
+                    android:text="也可在框选时按系统提示授权截屏"
                     android:textColor="@color/status_warn"
                     android:textSize="11.5sp" />
             </LinearLayout>
@@ -713,7 +684,7 @@
             android:fontFamily="serif"
             android:gravity="center"
             android:letterSpacing="0.20"
-            android:text="✦  WHAT? FOLIO EDITION · v11.0  ✦"
+            android:text="WHAT?   /   悬浮词灵"
             android:textColor="@color/text_muted"
             android:textSize="10sp" />
 

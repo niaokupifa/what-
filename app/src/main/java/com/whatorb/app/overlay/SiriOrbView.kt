@@ -12,7 +12,6 @@ import android.graphics.Shader
 import android.graphics.SweepGradient
 import android.util.AttributeSet
 import android.view.View
-import android.view.animation.LinearInterpolator
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.min
@@ -26,11 +25,7 @@ enum class OrbState {
     GESTURE_ARMED
 }
 
-/**
- * Zero-allocation, hardware-friendly Siri-inspired glowing fluid orb view.
- * All Paint, Path, Matrix, and Shader objects are cached so onDraw allocates zero objects per frame,
- * keeping animations silky smooth without GC stutter or background battery drain.
- */
+/** Keep drawing resources across frames, and schedule fewer frames when the orb is idle. */
 class SiriOrbView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
@@ -53,22 +48,19 @@ class SiriOrbView @JvmOverloads constructor(
                 if (value != OrbState.LISTENING) {
                     targetAmplitude = 0f
                 }
+                syncAnimatorState()
                 invalidate()
             }
         }
 
-    /**
-     * When true (used by desktop floating orb over games/video/apps), IDLE breathing drops to a
-     * whisper-light ~9fps to slash SurfaceFlinger recompositions, snapping instantly to 60fps
-     * whenever [isInteracting] is true or [orbState] leaves IDLE.
-     */
+    // The desktop orb needs less frequent idle updates than the in-app preview.
     var lowPowerIdle: Boolean = false
 
     var isInteracting: Boolean = false
         set(value) {
             if (field != value) {
                 field = value
-                lastDrawMs = 0L
+                syncAnimatorState()
                 if (value) invalidate()
             }
         }
@@ -80,7 +72,6 @@ class SiriOrbView @JvmOverloads constructor(
     private var targetAmplitude = 0f
     private var smoothedAmplitude = 0f
     private var lastFrameTimeMs = 0L
-    private var lastDrawMs = 0L
 
     private val sweepMatrix = Matrix()
     private val haloMatrix = Matrix()
@@ -118,20 +109,12 @@ class SiriOrbView @JvmOverloads constructor(
     private var lobeShader1: RadialGradient? = null
     private var lobeShader2: RadialGradient? = null
 
-    private val animator = ValueAnimator.ofFloat(0f, 1f).apply {
-        duration = 1000L
-        repeatCount = ValueAnimator.INFINITE
-        interpolator = LinearInterpolator()
-        addUpdateListener {
-            val now = System.nanoTime() / 1_000_000L
-            val minFrameIntervalMs = when {
-                isInteracting || orbState != OrbState.IDLE -> 14L
-                lowPowerIdle -> 110L
-                else -> 36L
-            }
-            if (now - lastDrawMs < minFrameIntervalMs) return@addUpdateListener
-            lastDrawMs = now
-
+    // A throttled ValueAnimator still runs its listener on every display tick.
+    // Keep only one pending callback and wake it immediately on touch/state changes.
+    private val frame = object : Runnable {
+        override fun run() {
+            if (!canAnimate()) return
+            val now = android.os.SystemClock.uptimeMillis()
             val dt = if (lastFrameTimeMs == 0L) 16f else (now - lastFrameTimeMs).coerceIn(1L, 120L).toFloat()
             lastFrameTimeMs = now
 
@@ -145,6 +128,12 @@ class SiriOrbView @JvmOverloads constructor(
             phase = (phase + dt * speed) % (2f * PI.toFloat())
             smoothedAmplitude += (targetAmplitude - smoothedAmplitude) * 0.22f
             invalidate()
+            val delayMs = when {
+                isInteracting || orbState != OrbState.IDLE -> 0L
+                lowPowerIdle -> 100L
+                else -> 32L
+            }
+            postOnAnimationDelayed(this, delayMs)
         }
     }
 
@@ -158,21 +147,14 @@ class SiriOrbView @JvmOverloads constructor(
         syncAnimatorState()
     }
 
+    private fun canAnimate() = isAttachedToWindow && isWindowVisible && isShown &&
+        !manuallyPaused && ValueAnimator.areAnimatorsEnabled()
+
     private fun syncAnimatorState() {
-        val shouldRun = isAttachedToWindow && isWindowVisible && isShown && !manuallyPaused
-        if (shouldRun) {
-            lastFrameTimeMs = 0L
-            lastDrawMs = 0L
-            if (!animator.isRunning) {
-                animator.start()
-            } else if (animator.isPaused) {
-                animator.resume()
-            }
-        } else {
-            if (animator.isRunning && !animator.isPaused) {
-                animator.pause()
-            }
-        }
+        if (!isAttachedToWindow) return
+        removeCallbacks(frame)
+        lastFrameTimeMs = 0L
+        if (canAnimate()) postOnAnimation(frame)
     }
 
     override fun onAttachedToWindow() {
@@ -182,7 +164,7 @@ class SiriOrbView @JvmOverloads constructor(
     }
 
     override fun onDetachedFromWindow() {
-        animator.cancel()
+        removeCallbacks(frame)
         super.onDetachedFromWindow()
     }
 

@@ -4,6 +4,11 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.provider.Settings
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
+import android.text.style.StyleSpan
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -13,6 +18,7 @@ import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.google.android.material.chip.Chip
 import com.whatorb.app.MainActivity
 import com.whatorb.app.R
 import com.whatorb.app.ai.AiDictionaryClient
@@ -20,6 +26,7 @@ import com.whatorb.app.data.LookupMode
 import com.whatorb.app.databinding.FragmentHomeBinding
 import com.whatorb.app.overlay.FloatingOrbService
 import com.whatorb.app.overlay.OrbState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -30,6 +37,7 @@ class HomeFragment : Fragment() {
     private val aiClient = AiDictionaryClient()
     private var quickSearchJob: Job? = null
     private var suggestJob: Job? = null
+    private var lookupTerm = ""
 
     private val host: MainActivity
         get() = requireActivity() as MainActivity
@@ -46,7 +54,6 @@ class HomeFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        // Tapping either the giant centerpiece orb or the prominent CTA launches/stops the floating orb
         binding.previewOrb.setOnClickListener { orb ->
             orb.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK)
             orb.animate().scaleX(0.92f).scaleY(0.92f).setDuration(80L).withEndAction {
@@ -84,7 +91,7 @@ class HomeFragment : Fragment() {
             startActivity(intent)
             android.widget.Toast.makeText(
                 requireContext(),
-                "请在「已下载的应用 / 已安装的服务」中打开「What? 悬浮词灵 · 免弹窗识屏」",
+                getString(R.string.capture_hint, getString(R.string.capture_label)),
                 android.widget.Toast.LENGTH_LONG
             ).show()
         }
@@ -92,6 +99,8 @@ class HomeFragment : Fragment() {
         binding.btnQuickSearch.setOnClickListener {
             runQuickSearch()
         }
+
+        binding.btnQuickAi.setOnClickListener { runQuickSearch(askAi = true) }
 
         binding.etQuickSearch.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_ACTION_DONE) {
@@ -105,12 +114,19 @@ class HomeFragment : Fragment() {
         binding.etQuickSearch.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                lookupTerm = ""
+                binding.spellingAlternatives.visibility = View.GONE
                 suggestJob?.cancel()
+                quickSearchJob?.cancel()
+                binding.suggestionList.visibility = View.GONE
+                binding.quickActions.visibility = View.GONE
+                binding.wordGraphView.visibility = View.GONE
+                binding.tvQuickResult.visibility = View.GONE
+                binding.tvQuickSource.visibility = View.GONE
                 val input = s?.toString()?.trim().orEmpty()
-                if (input.length < 2) {
-                    binding.suggestionList.visibility = View.GONE
-                    return
-                }
+                if (input.length !in 2..64 || !input.first().isLetter() ||
+                    input.first().code > 127 || !host.settingsRepo.loadConfig().lookupMode.usesBuiltIn
+                ) return
                 suggestJob = viewLifecycleOwner.lifecycleScope.launch {
                     kotlinx.coroutines.delay(80L)
                     val suggestions = host.dictionaryManager.suggestPrefix(input, limit = 5)
@@ -127,7 +143,11 @@ class HomeFragment : Fragment() {
                             text = "$word  ·  $gloss"
                             setTextColor(ctx.getColor(R.color.text_secondary))
                             textSize = 12.5f
-                            setPadding(24, 14, 24, 14)
+                            val density = resources.displayMetrics.density
+                            val inset = (14 * density).toInt()
+                            setPadding(inset, 0, inset, 0)
+                            minHeight = (48 * density).toInt()
+                            gravity = android.view.Gravity.CENTER_VERTICAL
                             setOnClickListener {
                                 b.etQuickSearch.setText(word)
                                 b.etQuickSearch.setSelection(word.length)
@@ -174,7 +194,12 @@ class HomeFragment : Fragment() {
         val ctx = context ?: return
 
         val cfg = host.settingsRepo.loadConfig()
-        b.tvHomeModePill.text = cfg.lookupMode.displayName
+        b.tvHomeModePill.text = if (cfg.lookupMode == LookupMode.LOCAL_FIRST && cfg.apiKey.isNotBlank()) {
+            "本地优先 · AI 补查"
+        } else cfg.lookupMode.displayName
+        if (b.quickActions.visibility == View.VISIBLE) {
+            b.btnQuickStar.bindFavorite(host.settingsRepo, lookupTerm) { refreshDashboard() }
+        }
         b.previewOrb.orbTheme = cfg.orbTheme
 
         val history = host.settingsRepo.loadHistory()
@@ -212,17 +237,17 @@ class HomeFragment : Fragment() {
 
         val hasA11y = com.whatorb.app.ocr.HawkEyeAccessibilityService.isAvailable()
         if (hasA11y) {
-            b.tvA11yPermStatus.text = "已开启 · 长按右滑拉框识屏永久免弹窗！"
+            b.tvA11yPermStatus.text = "已开启 · 框选确认后在本机识别文字"
             b.tvA11yPermStatus.setTextColor(ctx.getColor(R.color.status_ok))
             b.btnGrantA11y.text = "已开启"
             b.btnGrantA11y.isEnabled = false
         } else if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R) {
-            b.tvA11yPermStatus.text = "当前系统低于 Android 11，已启用会话持久化免重复授权"
+            b.tvA11yPermStatus.text = "Android 11 以下需通过系统授权截屏"
             b.tvA11yPermStatus.setTextColor(ctx.getColor(R.color.text_muted))
             b.btnGrantA11y.text = "无需"
             b.btnGrantA11y.isEnabled = false
         } else {
-            b.tvA11yPermStatus.text = "未开启 · 开一次后拉框识屏永久不再弹授权"
+            b.tvA11yPermStatus.text = "可选。也可在框选时按系统提示授权截屏"
             b.tvA11yPermStatus.setTextColor(ctx.getColor(R.color.status_warn))
             b.btnGrantA11y.text = "去开启"
             b.btnGrantA11y.isEnabled = true
@@ -232,27 +257,39 @@ class HomeFragment : Fragment() {
     private fun updateOrbUi(running: Boolean) {
         val ctx = context ?: return
         if (running) {
-            binding.tvOrbStatus.text = "词灵已悬于桌面 · 切回任意应用即可使用"
+            binding.tvOrbStatus.text = "轻触查词，长按选择框选、剪贴板、打字或复习"
             binding.tvOrbStatus.setTextColor(ctx.getColor(R.color.status_ok))
-            binding.btnToggleOrb.text = "●  悬浮词灵运行中 · 点击收起"
+            binding.btnToggleOrb.text = "关闭悬浮球"
             binding.btnToggleOrb.setTextColor(ctx.getColor(R.color.status_ok))
             binding.btnToggleOrb.setBackgroundResource(R.drawable.bg_folio_cta_running)
-            binding.previewOrb.orbState = OrbState.ANSWERING
+            binding.previewOrb.lowPowerIdle = true
+            binding.previewOrb.orbState = OrbState.IDLE
         } else {
-            binding.tvOrbStatus.text = "词灵静候书页间 · 一键召唤至桌面"
+            binding.tvOrbStatus.text = "在其他应用里查词，保留当前阅读位置"
             binding.tvOrbStatus.setTextColor(ctx.getColor(R.color.text_secondary))
-            binding.btnToggleOrb.text = "✦  启动桌面悬浮词灵"
+            binding.btnToggleOrb.text = "开启悬浮球"
             binding.btnToggleOrb.setTextColor(ctx.getColor(R.color.book_ivory))
             binding.btnToggleOrb.setBackgroundResource(R.drawable.bg_folio_cta)
+            binding.previewOrb.lowPowerIdle = false
             binding.previewOrb.orbState = OrbState.IDLE
         }
     }
 
-    private fun runQuickSearch() {
-        val query = binding.etQuickSearch.text?.toString()?.trim().orEmpty()
-        if (query.isEmpty()) return
-
+    private fun runQuickSearch(askAi: Boolean = false) {
+        val query = if (askAi) lookupTerm else binding.etQuickSearch.text?.toString()?.trim().orEmpty()
+        if (query.isEmpty()) {
+            binding.etQuickSearch.requestFocus()
+            return
+        }
+        suggestJob?.cancel()
         quickSearchJob?.cancel()
+        binding.suggestionList.visibility = View.GONE
+        binding.wordGraphView.visibility = View.GONE
+        binding.quickActions.visibility = View.GONE
+        binding.spellingAlternatives.visibility = View.GONE
+        binding.etQuickSearch.clearFocus()
+        androidx.core.view.WindowCompat.getInsetsController(host.window, binding.root)
+            .hide(androidx.core.view.WindowInsetsCompat.Type.ime())
         val cfg = host.settingsRepo.loadConfig()
         binding.tvQuickSource.visibility = View.VISIBLE
         binding.tvQuickResult.visibility = View.VISIBLE
@@ -260,68 +297,93 @@ class HomeFragment : Fragment() {
         binding.tvQuickResult.text = ""
 
         quickSearchJob = viewLifecycleOwner.lifecycleScope.launch {
-            if (cfg.lookupMode != LookupMode.AI_ONLY &&
-                com.whatorb.app.lens.SentenceXRayAnalyzer.isSentence(query)
-            ) {
-                val report = host.dictionaryManager.analyzeSentenceOffline(query)
-                val formatted = com.whatorb.app.lens.SentenceXRayAnalyzer.formatReport(report)
-                binding.tvQuickSource.text = "🔬 离线长难句 X-Ray · ${report.elapsedMs}ms"
-                binding.tvQuickResult.text = formatted
-                host.settingsRepo.addHistoryItem(query.take(64), formatted)
-                refreshDashboard()
-                return@launch
-            }
-
-            if (cfg.lookupMode != LookupMode.AI_ONLY) {
-                val localHit = host.dictionaryManager.lookupLocal(cfg, query)
-                if (localHit != null) {
-                    binding.tvQuickSource.text = "⚡ ${localHit.sourceLabel} · ${localHit.elapsedMs}ms"
-                    binding.tvQuickResult.text = localHit.formattedText
-                    val morph = com.whatorb.app.graph.MorphRootAnalyzer.analyze(localHit.headword)
+            if (!askAi) {
+                val hit = host.dictionaryManager.lookupLocal(cfg, query)
+                if (hit != null) {
+                    binding.tvQuickSource.text = "${hit.sourceLabel} · ${hit.elapsedMs} ms"
+                    binding.tvQuickResult.text = if (!hit.isError && !hit.isSentence && hit.formattedText.startsWith(hit.headword)) {
+                        styleEntry(hit.formattedText, hit.headword)
+                    } else hit.formattedText
+                    if (hit.isError) return@launch
+                    if (hit.alternatives.isNotEmpty()) showAlternatives(hit.alternatives)
+                    val morph = if (hit.isSentence) null else com.whatorb.app.graph.MorphRootAnalyzer.analyze(hit.headword)
                     if (morph != null && morph.cognates.isNotEmpty()) {
                         val rootLabel = morph.rootKey?.let { "$it(${morph.rootMeaning.orEmpty()})" }.orEmpty()
-                        binding.wordGraphView.setGraph(localHit.headword, rootLabel, morph.cognates)
+                        binding.wordGraphView.setGraph(hit.headword, rootLabel, morph.cognates)
                         binding.wordGraphView.visibility = View.VISIBLE
-                    } else {
-                        binding.wordGraphView.visibility = View.GONE
                     }
-                    host.settingsRepo.addHistoryItem(query, localHit.formattedText)
-                    refreshDashboard()
+                    rememberResult(hit.lookupTerm, hit.formattedText, showAi = cfg.apiKey.isNotBlank())
                     return@launch
                 }
             }
-            binding.wordGraphView.visibility = View.GONE
 
-            if (cfg.lookupMode == LookupMode.BUILTIN_ONLY || cfg.lookupMode == LookupMode.MDX_ONLY) {
+            if (!askAi && (cfg.lookupMode == LookupMode.BUILTIN_ONLY || cfg.lookupMode == LookupMode.MDX_ONLY)) {
                 binding.tvQuickSource.text = "本地词典未命中"
-                binding.tvQuickResult.text = "当前纯离线模式下未收录「$query」，可切换到「本地秒查+AI」模式。"
+                binding.tvQuickResult.text = "没有找到「$query」。请检查拼写，或到「词典」切换查词模式。"
                 return@launch
             }
 
             if (cfg.apiKey.isBlank()) {
-                binding.tvQuickSource.text = "离线词库未命中"
-                binding.tvQuickResult.text = "内置词库未收录该表达；在「词典」页填入 AI API Key 后可自动解答长句或冷门词。"
+                binding.tvQuickSource.text = if (cfg.lookupMode == LookupMode.AI_ONLY) "尚未配置 AI" else "离线词库未命中"
+                binding.tvQuickResult.text = "请检查拼写，或在「词典」页配置 AI。只用离线词库时请选择「本地优先」。"
                 return@launch
             }
 
             binding.tvQuickSource.text = "✨ AI · ${cfg.provider.displayName} (${cfg.model})"
             val sb = StringBuilder()
             try {
-                aiClient.askStream(cfg, query).collect { chunk ->
+                aiClient.explain(cfg, query).collect { chunk ->
                     sb.append(chunk)
                     binding.tvQuickResult.text = sb.toString().trim()
                 }
                 if (sb.isNotBlank()) {
-                    host.settingsRepo.addHistoryItem(query, sb.toString().trim())
-                    refreshDashboard()
+                    rememberResult(query, sb.toString().trim(), showAi = false)
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 binding.tvQuickResult.text = e.message ?: "查询失败"
             }
         }
     }
 
+    private fun showAlternatives(words: List<String>) = with(binding.spellingAlternatives) {
+        removeAllViews()
+        for (word in words) {
+            addView(Chip(context).apply {
+                text = word
+                isCheckable = false
+                setOnClickListener {
+                    binding.etQuickSearch.setText(word)
+                    binding.etQuickSearch.setSelection(word.length)
+                    runQuickSearch()
+                }
+            })
+        }
+        visibility = View.VISIBLE
+    }
+
+    private fun styleEntry(text: String, word: String) = SpannableString(text).apply {
+        val flags = Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+        setSpan(StyleSpan(android.graphics.Typeface.BOLD), 0, word.length, flags)
+        setSpan(RelativeSizeSpan(1.35f), 0, word.length, flags)
+        val details = text.indexOf("\n\n")
+        if (details >= 0) {
+            setSpan(RelativeSizeSpan(0.88f), details, length, flags)
+            setSpan(ForegroundColorSpan(requireContext().getColor(R.color.text_secondary)), details, length, flags)
+        }
+    }
+
+    private fun rememberResult(query: String, answer: String, showAi: Boolean) {
+        lookupTerm = query
+        host.settingsRepo.addHistoryItem(query, answer)
+        binding.quickActions.visibility = View.VISIBLE
+        binding.btnQuickAi.visibility = if (showAi) View.VISIBLE else View.GONE
+        refreshDashboard()
+    }
+
     override fun onDestroyView() {
+        suggestJob?.cancel()
         quickSearchJob?.cancel()
         _binding = null
         super.onDestroyView()

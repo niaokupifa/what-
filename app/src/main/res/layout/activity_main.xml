@@ -28,10 +28,10 @@
             <com.google.android.material.bottomnavigation.BottomNavigationView
                 android:id="@+id/bottomNav"
                 android:layout_width="match_parent"
-                android:layout_height="64dp"
+                android:layout_height="72dp"
                 android:background="@drawable/bg_bottom_dock"
                 android:elevation="12dp"
-                app:itemActiveIndicatorStyle="@style/Widget.Material3.BottomNavigationView.ActiveIndicator"
+                app:itemActiveIndicatorStyle="@null"
                 app:itemIconTint="@color/nav_item_color"
                 app:itemTextColor="@color/nav_item_color"
                 app:labelVisibilityMode="labeled"

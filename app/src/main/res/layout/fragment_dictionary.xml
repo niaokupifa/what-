@@ -80,7 +80,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:checked="true"
-                    android:text="本地秒查+AI" />
+                    android:text="本地优先" />
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chipModeBuiltinOnly"
@@ -101,7 +101,7 @@
                     style="@style/Widget.Material3.Chip.Filter"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="纯AI大模型" />
+                    android:text="仅 AI" />
             </com.google.android.material.chip.ChipGroup>
         </LinearLayout>
 
@@ -117,7 +117,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="内置 77 万全量权威离线词库"
+                android:text="内置 77 万条离线词库"
                 android:textColor="@color/accent_cyan"
                 android:textSize="15sp"
                 android:textStyle="bold" />
@@ -126,7 +126,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:text="770,611 全量词条（含 36.6 万短语词组与 16 万英英释义）· 全面覆盖考研、GRE、雅思、托福、牛津、柯林斯及医学/计算机/学术专业词，免联网毫秒秒查。"
+                android:text="770,611 条词目，包含约 36.6 万条带空格的表达和 16 万条英英释义。支持英文查词、中文反查和拼写建议。"
                 android:textColor="@color/text_secondary"
                 android:textSize="12sp" />
 
@@ -141,7 +141,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="显示权威英英释义（WordNet）"
+                    android:text="显示英英释义（WordNet）"
                     android:textColor="@color/text_primary"
                     android:textSize="13.5sp" />
 
@@ -223,10 +223,18 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="AI 大模型配置（深度详解 / 长句兜底）"
+                android:text="AI 详解（可选）"
                 android:textColor="@color/text_primary"
                 android:textSize="15sp"
                 android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="使用 AI 会把查询文本发送至所填接口，可能产生费用。框选、剪贴板和系统划词需另点 AI 详解。测试连接会发送示例，测试后请点保存。"
+                android:textColor="@color/text_secondary"
+                android:textSize="13sp" />
 
             <com.google.android.material.chip.ChipGroup
                 android:id="@+id/chipGroupProvider"
@@ -278,6 +286,8 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:inputType="textPassword"
+                    android:importantForAutofill="no"
+                    android:saveEnabled="false"
                     android:maxLines="1"
                     android:textSize="14sp" />
             </com.google.android.material.textfield.TextInputLayout>
@@ -286,7 +296,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
-                android:hint="Base URL（接口地址）">
+                android:hint="HTTPS 接口地址">
 
                 <com.google.android.material.textfield.TextInputEditText
                     android:id="@+id/etBaseUrl"

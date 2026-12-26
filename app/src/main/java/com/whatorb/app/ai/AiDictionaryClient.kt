@@ -2,20 +2,23 @@ package com.whatorb.app.ai
 
 import com.whatorb.app.data.AiConfig
 import com.whatorb.app.data.AiProvider
-import kotlinx.coroutines.Dispatchers
+import com.whatorb.app.lens.SentenceXRayAnalyzer
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.channels.trySendBlocking
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.callbackFlow
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.Response
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okio.ByteString.Companion.encodeUtf8
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
-import kotlin.coroutines.coroutineContext
 
 class AiDictionaryClient(
     private val httpClient: OkHttpClient = defaultClient()
@@ -25,7 +28,7 @@ class AiDictionaryClient(
         config: AiConfig,
         query: String,
         systemPrompt: String = SYSTEM_PROMPT
-    ): Flow<String> = flow {
+    ): Flow<String> = callbackFlow {
         val cleanQuery = query.trim()
         require(cleanQuery.isNotEmpty()) { "请输入或说出要查询的单词" }
         require(config.apiKey.isNotBlank()) { "请先在 App 设置中填写 API Key" }
@@ -36,76 +39,72 @@ class AiDictionaryClient(
                 buildOpenAiRequest(config, cleanQuery, systemPrompt)
         }
 
+        val url = request.url
+        // Local HTTP is only used by JVM mock-server tests. The Android manifest disallows cleartext.
+        require(url.isHttps || url.host in setOf("localhost", "127.0.0.1", "::1")) {
+            "AI 接口需要使用 HTTPS，请检查「词典」页的接口地址"
+        }
         val call = httpClient.newCall(request)
-        call.execute().use { response ->
-            if (!response.isSuccessful) {
-                val errorBody = response.body?.string().orEmpty()
-                val detail = extractErrorMessage(errorBody)
-                throw IOException("请求失败 (${response.code})${if (detail.isNotBlank()) "：$detail" else ""}")
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                close(e)
             }
 
-            val body = response.body ?: throw IOException("服务端返回空响应")
-            val contentType = response.header("Content-Type").orEmpty().lowercase()
+            override fun onResponse(call: Call, response: Response) {
+                try {
+                    response.use {
+                        readAnswer(it, config) { chunk -> trySendBlocking(chunk).isSuccess }
+                    }
+                    close()
+                } catch (e: Exception) {
+                    close(e)
+                }
+            }
+        })
+        // A new word or a dismissed card should also stop a blocked socket read.
+        awaitClose { call.cancel() }
+    }
 
-            // Handle standard SSE streaming responses
-            if (contentType.contains("text/event-stream") || contentType.contains("stream")) {
-                val source = body.source()
-                var emittedAny = false
-                while (coroutineContext.isActive && !source.exhausted()) {
-                    val line = source.readUtf8Line() ?: break
-                    if (!line.startsWith("data:")) continue
-                    val payload = line.removePrefix("data:").trim()
-                    if (payload.isEmpty() || payload == "[DONE]") continue
+    private fun readAnswer(response: Response, config: AiConfig, send: (String) -> Boolean) {
+        if (!response.isSuccessful) {
+            val detail = extractErrorMessage(response.peekBody(8192).string())
+                .replace(config.apiKey.trim(), "•••")
+            throw IOException("请求失败 (${response.code})${if (detail.isNotBlank()) "：$detail" else ""}")
+        }
+        val body = response.body ?: throw IOException("服务端返回空响应")
+        val source = body.source()
+        val type = response.header("Content-Type").orEmpty()
+        val gemini = config.provider == AiProvider.GEMINI
+        val stream = type.contains("text/event-stream", ignoreCase = true) ||
+            source.rangeEquals(0, SSE_PREFIX)
+        if (!stream) {
+            val raw = body.string()
+            val fullText = if (gemini) parseGeminiChunk(raw) else parseOpenAiNonStream(raw)
+            if (fullText.isNullOrBlank()) throw IOException("AI 返回内容为空")
+            send(fullText)
+            return
+        }
 
-                    val chunk = when (config.provider) {
-                        AiProvider.GEMINI -> parseGeminiChunk(payload)
-                        else -> parseOpenAiChunk(payload)
-                    }
-                    if (!chunk.isNullOrEmpty()) {
-                        emittedAny = true
-                        emit(chunk)
-                    }
-                }
-                if (!emittedAny) {
-                    throw IOException("AI 未返回有效内容，请检查模型名称或稍后重试")
-                }
-            } else {
-                // Graceful fallback for non-streaming JSON proxies or SSE without content-type header
-                val raw = body.string()
-                if (raw.contains("data:")) {
-                    var emittedAny = false
-                    raw.lineSequence().forEach { line ->
-                        if (line.startsWith("data:")) {
-                            val payload = line.removePrefix("data:").trim()
-                            if (payload.isNotEmpty() && payload != "[DONE]") {
-                                val chunk = when (config.provider) {
-                                    AiProvider.GEMINI -> parseGeminiChunk(payload)
-                                    else -> parseOpenAiChunk(payload)
-                                }
-                                if (!chunk.isNullOrEmpty()) {
-                                    emittedAny = true
-                                    emit(chunk)
-                                }
-                            }
-                        }
-                    }
-                    if (!emittedAny) throw IOException("无法解析模型返回的流式数据")
-                } else {
-                    val fullText = when (config.provider) {
-                        AiProvider.GEMINI -> parseGeminiChunk(raw)
-                        else -> parseOpenAiNonStream(raw)
-                    }
-                    if (fullText.isNullOrBlank()) {
-                        throw IOException("AI 返回内容为空")
-                    }
-                    emit(fullText)
-                }
+        var emitted = false
+        while (true) {
+            val line = source.readUtf8Line() ?: break
+            if (!line.startsWith("data:")) continue
+            val payload = line.removePrefix("data:").trim()
+            if (payload == "[DONE]") break
+            if (payload.isEmpty()) continue
+            val chunk = if (gemini) parseGeminiChunk(payload) else parseOpenAiChunk(payload)
+            if (!chunk.isNullOrEmpty()) {
+                if (!send(chunk)) return
+                emitted = true
             }
         }
-    }.flowOn(Dispatchers.IO)
+        if (!emitted) throw IOException("AI 未返回有效内容，请检查模型名称或稍后重试")
+    }
 
-    fun askSentenceBreakdownStream(config: AiConfig, sentence: String): Flow<String> =
-        askStream(config, sentence, SENTENCE_SYSTEM_PROMPT)
+    fun explain(config: AiConfig, query: String): Flow<String> = askStream(
+        config, query,
+        if (SentenceXRayAnalyzer.isSentence(query)) SENTENCE_SYSTEM_PROMPT else SYSTEM_PROMPT
+    )
 
     internal fun buildOpenAiRequest(
         config: AiConfig,
@@ -149,7 +148,7 @@ class AiDictionaryClient(
         val base = config.baseUrl.trim().trimEnd('/')
             .ifBlank { AiProvider.GEMINI.defaultBaseUrl }
         val model = config.model.trim().ifBlank { AiProvider.GEMINI.defaultModel }
-        val url = "$base/models/$model:streamGenerateContent?alt=sse&key=${config.apiKey.trim()}"
+        val url = "$base/models/$model:streamGenerateContent?alt=sse"
 
         val payload = JSONObject().apply {
             put(
@@ -184,6 +183,7 @@ class AiDictionaryClient(
 
         return Request.Builder()
             .url(url)
+            .header("x-goog-api-key", config.apiKey.trim())
             .header("Accept", "text/event-stream")
             .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE))
             .build()
@@ -209,11 +209,18 @@ class AiDictionaryClient(
 【结构拆解】1-3 条关键从句/修饰成分说明
 【关键词义】挑出 2-3 个语境高频词给精准中文义"""
 
-        fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(45, TimeUnit.SECONDS)
-            .writeTimeout(15, TimeUnit.SECONDS)
-            .build()
+        private val SSE_PREFIX = "data:".encodeUtf8()
+        private val sharedClient by lazy {
+            OkHttpClient.Builder()
+                .followRedirects(false)
+                .followSslRedirects(false)
+                .connectTimeout(15, TimeUnit.SECONDS)
+                .readTimeout(45, TimeUnit.SECONDS)
+                .writeTimeout(15, TimeUnit.SECONDS)
+                .build()
+        }
+
+        fun defaultClient(): OkHttpClient = sharedClient
 
         internal fun resolveOpenAiUrl(baseUrl: String): String {
             val cleaned = baseUrl.trim().trimEnd('/')

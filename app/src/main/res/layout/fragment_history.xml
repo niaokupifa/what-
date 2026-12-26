@@ -276,7 +276,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="2dp"
         android:layout_marginBottom="6dp"
-        android:text="未收藏记录将在 7 天后自动清理，点 ⭐ 收藏可永久保留"
+        android:text="未收藏保留最近 120 条，收藏不会自动清理"
         android:textColor="@color/text_muted"
         android:textSize="11.5sp" />
 

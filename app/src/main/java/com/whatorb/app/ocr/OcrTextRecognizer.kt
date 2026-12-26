@@ -1,6 +1,7 @@
 package com.whatorb.app.ocr
 
 import android.graphics.Bitmap
+import android.graphics.Rect
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
@@ -13,30 +14,29 @@ import kotlin.coroutines.resume
  */
 class OcrTextRecognizer {
 
-    private val recognizer by lazy {
+    private val recognizer = lazy {
         TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
     }
 
-    suspend fun recognize(bitmap: Bitmap): String = suspendCancellableCoroutine { cont ->
-        val input = InputImage.fromBitmap(bitmap, 0)
-        recognizer.process(input)
-            .addOnSuccessListener { result ->
+    // ML Kit may still be reading the bitmap when the coroutine is cancelled.
+    // Transfer ownership to the recognition task until it actually completes.
+    suspend fun recognizeAndRecycle(bitmap: Bitmap): String = suspendCancellableCoroutine { cont ->
+        try {
+            val input = InputImage.fromBitmap(bitmap, 0)
+            recognizer.value.process(input).addOnCompleteListener { task ->
+                bitmap.recycle()
                 if (cont.isActive) {
-                    cont.resume(cleanOcrText(result.text))
+                    cont.resume(if (task.isSuccessful) cleanOcrText(task.result.text) else "")
                 }
             }
-            .addOnFailureListener {
-                if (cont.isActive) {
-                    cont.resume("")
-                }
-            }
+        } catch (_: Exception) {
+            bitmap.recycle()
+            if (cont.isActive) cont.resume("")
+        }
     }
 
     fun close() {
-        try {
-            recognizer.close()
-        } catch (_: Exception) {
-        }
+        if (recognizer.isInitialized()) recognizer.value.close()
     }
 
     companion object {
@@ -52,5 +52,21 @@ class OcrTextRecognizer {
                 .replace(Regex("\\s+"), " ")
                 .trim()
         }
+    }
+}
+
+/** Takes ownership of the image. A full-frame crop can return the original bitmap. */
+internal fun cropSelection(source: Bitmap, region: Rect, width: Int = source.width): Bitmap {
+    var crop: Bitmap? = null
+    try {
+        val pad = 8
+        val left = (region.left - pad).coerceIn(0, width - 1)
+        val top = (region.top - pad).coerceIn(0, source.height - 1)
+        val right = (region.right + pad).coerceIn(left + 1, width)
+        val bottom = (region.bottom + pad).coerceIn(top + 1, source.height)
+        crop = Bitmap.createBitmap(source, left, top, right - left, bottom - top)
+        return crop
+    } finally {
+        if (crop !== source) source.recycle()
     }
 }

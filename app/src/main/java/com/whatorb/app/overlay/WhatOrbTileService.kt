@@ -1,10 +1,14 @@
 package com.whatorb.app.overlay
 
+import android.app.PendingIntent
 import android.content.Intent
 import android.provider.Settings
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
+import androidx.core.service.quicksettings.PendingIntentActivityWrapper
+import androidx.core.service.quicksettings.TileServiceCompat
 import com.whatorb.app.MainActivity
+import com.whatorb.app.R
 
 /**
  * Android System Quick Settings Tile ("What? 悬浮词灵").
@@ -27,8 +31,9 @@ class WhatOrbTileService : TileService() {
             val intent = Intent(this, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK
             }
-            @Suppress("DEPRECATION")
-            startActivityAndCollapse(intent)
+            // AndroidX selects the PendingIntent overload on Android 14+ and the legacy one below.
+            val launch = PendingIntentActivityWrapper(this, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT, false)
+            TileServiceCompat.startActivityAndCollapse(this, launch)
         }
         refreshTileState()
     }
@@ -37,7 +42,7 @@ class WhatOrbTileService : TileService() {
         val tile = qsTile ?: return
         val running = FloatingOrbService.isRunning.value
         tile.state = if (running) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
-        tile.label = "What? 悬浮词灵"
+        tile.label = getString(R.string.app_name)
         tile.updateTile()
     }
 }
