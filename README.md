@@ -16,7 +16,7 @@
 | `thermodynamcs` | 显示拼写纠正建议 `thermodynamics` |
 | `convetion` | 拼写有歧义，点候选 `convection` 可切换到“对流” |
 | `缓解用英文怎么说` | 显示汉英反查候选，卡片正面保留“缓解” |
-| 点星标，进入「生词本」 | 找到收藏，翻开答案后自行选择复习难度 |
+| 点星标，进入「生词本」 | 选「已收藏」再点「开始复习」，翻面后按记忆情况评分 |
 
 在支持 Android 文本选择或分享菜单的应用中，选中文字后点击「What? 查词」。预览版菜单会标明“预览”。菜单是否出现取决于当前应用。
 
@@ -48,7 +48,22 @@
 
 Key 保存在应用私有偏好设置中，未另行加密。应用已关闭系统自动备份。自定义接口须使用 HTTPS，切换服务商请重新填写对应 Key。只需离线词典时可以留空。
 
-**记录只保存在本机。** 未收藏记录最多保留最近 120 条，默认 7 天后清理。收藏不计入上限，也不会自动过期。卸载或清除应用数据前，可在「生词本」导出 Anki TSV 词条。导出内容不含复习进度。
+## 生词本和换机
+
+查询记录保存在本机。未收藏的词最多保留最近 120 条，默认 7 天后清理。**需要长期复习的词请点星标。** 收藏不占这 120 个名额，也不会自动过期。
+
+复习范围跟随当前筛选。可以只看收藏，也可以先搜索英文或释义，例如输入「传热」，再复习匹配的到期卡片。长释义可上下滚动，评分按钮留在底部。选「忘记」后 10 分钟再次到期，退出本轮再开始复习即可查看新到期的词。
+
+要换手机或卸载应用，先打开「生词本 → 备份与管理」。导出包含全部词条，不受筛选影响。
+
+| 选择 | 保存的内容 | 如何使用 |
+| --- | --- | --- |
+| 完整备份（JSONL） | 单词、释义、星标、查询时间、复习次数、间隔和下次复习时间等 | 在新设备上点「从备份或旧版 TSV 恢复」，选文件，预览后点「合并导入」 |
+| 导出全部到 Anki（TSV） | 正面、背面和星标标签，不含复习进度 | 导入 Anki 时选择制表符分隔，允许字段使用 HTML，第三列对应标签 |
+
+两个文件都是明文，不含接口密钥和设置。请保存在可信位置。完整备份和导入的上限为 50,000 条、约 2,500 万个字符。导入只补充本机缺少的词，忽略词条首尾空格和大小写。同名词沿用本机进度，未收藏的词超出剩余名额会跳过，导入后仍按本机保留期限清理。
+
+**从旧预览版迁移**　如果新旧应用并排安装，先在旧版「生词本 → 导出 Anki」中复制分享的文本。然后在新版「备份与管理 → 粘贴旧版导出文本」里预览并合并导入。旧版导出未包含复习进度。核对数据前请保留原应用。同包名、同签名直接升级时，应用会在首次打开生词本数据库时自动迁移原有记录和进度。
 
 ## 从源码构建
 
@@ -62,7 +77,7 @@ git sparse-checkout set app gradle
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-预览版使用 `com.whatorb.app.preview`，可与正式版 `com.whatorb.app` 并排安装，两者的词库配置、生词本和权限独立。预览版使用本机调试签名。`./gradlew assembleRelease` 生成未签名的正式版，发布前需使用维护者自己的签名密钥。
+预览版默认使用 `com.whatorb.app.preview` 和本机调试签名。若设备上已有使用其他签名的预览版，可运行 `./gradlew -PsideBySide assembleDebug` 生成 `com.whatorb.app.preview2`。两个预览版均可与正式版 `com.whatorb.app` 并排安装。各包的词库配置、生词本和权限相互独立。`./gradlew assembleRelease` 生成未签名的正式版，发布前需使用维护者自己的签名密钥。
 
 ## 开发与回归检查
 
@@ -70,16 +85,17 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 # 常规单元测试、真实词库查询和静态检查
 ./gradlew testDebugUnitTest lintDebug
 
-# 可选的 Android 15 界面测试。首次运行会下载 Robolectric 运行环境。
-./gradlew -PuiSmoke testDebugUnitTest --tests '*PreviewSmokeTest'
+# 可选的 Android 15 界面和 SQLite 测试。首次运行会下载 Robolectric 运行环境。
+./gradlew -PuiSmoke testDebugUnitTest --tests '*SmokeTest'
 ```
 
 | 维护位置 | 覆盖内容 |
 | --- | --- |
 | [LookupRouter](app/src/main/java/com/whatorb/app/dict/LookupRouter.kt) | 首页、悬浮球、系统划词共用的查词顺序 |
 | [BundledDictionaryTest](app/src/test/java/com/whatorb/app/dict/BundledDictionaryTest.kt) | 并发解压、写入失败保护、实际 SQLite 纠错查询 |
-| [HistoryPolicyTest](app/src/test/java/com/whatorb/app/data/HistoryPolicyTest.kt) | 连查 300 个新词后，旧收藏和复习进度仍保留 |
-| [PreviewSmokeTest](app/src/uiSmoke/java/com/whatorb/app/PreviewSmokeTest.kt) | 查词、收藏、底栏切换、翻卡评分、外部文本确认和截图裁剪 |
+| [HistoryArchiveTest](app/src/test/java/com/whatorb/app/data/HistoryArchiveTest.kt) | 2,000 条词的备份读写、旧版 TSV 和损坏文件 |
+| [HistorySmokeTest](app/src/uiSmoke/java/com/whatorb/app/HistorySmokeTest.kt) | 数据库迁移、重复评分、导入中断回滚，以及 2,000 个收藏后连查 300 个词 |
+| [PreviewSmokeTest](app/src/uiSmoke/java/com/whatorb/app/PreviewSmokeTest.kt) | 查词、收藏、筛选复习、长释义、旧版导入确认、外部文本确认和截图裁剪 |
 
 纠错先查一次增删、替换或相邻字母交换能得到的词条，按词库中的排名返回最多 4 个建议。未命中时再按前缀和编辑距离筛选。精确命中的词不会被强行改写。
 

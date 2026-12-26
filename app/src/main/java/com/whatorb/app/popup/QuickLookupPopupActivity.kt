@@ -151,9 +151,10 @@ class QuickLookupPopupActivity : AppCompatActivity() {
         }
     }
 
-    private fun rememberAnswer(query: String) {
-        settingsRepo.addHistoryItem(query, currentAnswer)
-        binding.btnPopupStar.bindFavorite(settingsRepo, query)
+    private suspend fun rememberAnswer(query: String) {
+        val history = settingsRepo.history
+        val item = history.remember(query, currentAnswer)
+        binding.btnPopupStar.bindFavorite(history, lifecycleScope, item)
         binding.btnPopupCopy.isEnabled = true
     }
 

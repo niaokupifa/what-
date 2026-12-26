@@ -82,29 +82,29 @@ object SrsEngine {
             )
     }
 
+    fun isMastered(item: WordHistoryItem) = item.intervalDays >= 14
+
     fun masteryLabel(item: WordHistoryItem): String = when {
-        item.intervalDays >= 14 -> "已掌握 · 间隔${item.intervalDays}天"
+        isMastered(item) -> "已掌握 · 间隔${item.intervalDays}天"
         item.repetitions >= 2 -> "巩固中 · 间隔${item.intervalDays}天"
         item.reviewCount > 0 -> "初记中"
         else -> "待首轮记忆"
     }
 
     fun countMastered(items: List<WordHistoryItem>): Int =
-        items.count { it.intervalDays >= 14 }
+        items.count(::isMastered)
 
-    /**
-     * Generates a clean Anki-importable TSV (Tab-Separated Values) text deck.
-     */
-    fun exportAnkiTsv(items: List<WordHistoryItem>): String {
-        val sb = StringBuilder()
-        for (item in items) {
-            val front = item.query.replace("\t", " ").replace("\n", " ").trim()
-            val back = item.answer.replace("\t", " ").replace("\n", "<br>").trim()
-            val tag = if (item.starred) "WhatOrb_Starred" else "WhatOrb"
-            if (front.isNotEmpty() && back.isNotEmpty()) {
-                sb.append(front).append('\t').append(back).append('\t').append(tag).append('\n')
-            }
-        }
-        return sb.toString()
+    internal fun ankiRow(item: WordHistoryItem): String {
+        fun pack(text: String) = text.trim().replace("&", "&amp;")
+            .replace("<", "&lt;").replace(">", "&gt;")
+            .replace("\r\n", "\n").replace('\r', '\n').replace('\t', ' ')
+            .replace("\n", "<br>")
+        val tag = if (item.starred) "WhatOrb_Starred" else "WhatOrb"
+        return "${pack(item.query)}\t${pack(item.answer)}\t$tag"
+    }
+
+    fun exportAnkiTsv(items: List<WordHistoryItem>): String = buildString {
+        items.filter { it.query.isNotBlank() && it.answer.isNotBlank() }
+            .forEach { appendLine(ankiRow(it)) }
     }
 }

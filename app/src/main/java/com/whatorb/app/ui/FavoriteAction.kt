@@ -2,21 +2,28 @@ package com.whatorb.app.ui
 
 import android.view.View
 import android.widget.TextView
-import com.whatorb.app.data.SettingsRepository
+import com.whatorb.app.R
+import com.whatorb.app.data.HistoryStore
+import com.whatorb.app.data.WordHistoryItem
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 
-/** Rebind after each successful lookup, including jumps within the same popup. */
-internal fun TextView.bindFavorite(
-    repo: SettingsRepository,
-    query: String,
-    onChange: () -> Unit = {}
-) {
-    val item = repo.loadHistory().firstOrNull { it.query.equals(query.trim(), ignoreCase = true) }
+/** Bind only the active result. Ignore a late write if this view already shows another word. */
+internal fun TextView.bindFavorite(history: HistoryStore, scope: CoroutineScope, item: WordHistoryItem?) {
+    tag = item?.id
     visibility = if (item == null) View.GONE else View.VISIBLE
-    if (item == null) return
-    text = if (item.starred) "★ 已收藏" else "☆ 收藏"
+    isEnabled = true
+    if (item == null) {
+        setOnClickListener(null)
+        return
+    }
+    setText(if (item.starred) R.string.star_saved else R.string.star_add)
     setOnClickListener {
-        repo.toggleStar(item.id)
-        bindFavorite(repo, query, onChange)
-        onChange()
+        isEnabled = false
+        scope.launch {
+            history.setStar(item.id, !item.starred)
+            val latest = history.find(item.query)
+            if (tag == item.id) bindFavorite(history, scope, latest)
+        }
     }
 }

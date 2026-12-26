@@ -2,10 +2,6 @@ package com.whatorb.app.data
 
 import android.content.Context
 import android.content.SharedPreferences
-import com.whatorb.app.srs.ReviewQuality
-import com.whatorb.app.srs.SrsEngine
-import org.json.JSONArray
-import org.json.JSONObject
 
 class SettingsRepository(context: Context) {
 
@@ -143,130 +139,13 @@ class SettingsRepository(context: Context) {
             .apply()
     }
 
-    fun loadHistory(): List<WordHistoryItem> {
-        cachedHistory?.let { return it }
-        synchronized(historyLock) {
-            cachedHistory?.let { return it }
-            val raw = prefs.getString(KEY_HISTORY, null)
-            val parsed = if (raw == null) {
-                emptyList()
-            } else {
-                try {
-                    val array = JSONArray(raw)
-                    buildList(array.length()) {
-                        for (i in 0 until array.length()) {
-                            val obj = array.getJSONObject(i)
-                            add(
-                                WordHistoryItem(
-                                    id = obj.optLong("id", i.toLong()),
-                                    query = obj.optString("query"),
-                                    answer = obj.optString("answer"),
-                                    timestamp = obj.optLong("timestamp", 0L),
-                                    starred = obj.optBoolean("starred", false),
-                                    repetitions = obj.optInt("repetitions", 0),
-                                    intervalDays = obj.optInt("intervalDays", 0),
-                                    easeFactor = obj.optDouble("easeFactor", 2.5).toFloat(),
-                                    nextReviewAt = obj.optLong("nextReviewAt", 0L),
-                                    reviewCount = obj.optInt("reviewCount", 0)
-                                )
-                            )
-                        }
-                    }
-                } catch (_: Exception) {
-                    emptyList()
-                }
-            }
-            cachedHistory = parsed
-            return parsed
-        }
-    }
-
-    // All writers, including scheduled cleanup, hold the same lock for the
-    // complete read/modify/write cycle, even across repository instances.
-    private fun saveHistory(items: List<WordHistoryItem>) {
-        val capped = HistoryPolicy.retain(items)
-        val jsonArray = JSONArray()
-        capped.forEach { item ->
-            jsonArray.put(
-                JSONObject().apply {
-                    put("id", item.id)
-                    put("query", item.query)
-                    put("answer", item.answer)
-                    put("timestamp", item.timestamp)
-                    put("starred", item.starred)
-                    put("repetitions", item.repetitions)
-                    put("intervalDays", item.intervalDays)
-                    put("easeFactor", item.easeFactor.toDouble())
-                    put("nextReviewAt", item.nextReviewAt)
-                    put("reviewCount", item.reviewCount)
-                }
-            )
-        }
-        prefs.edit().putString(KEY_HISTORY, jsonArray.toString()).apply()
-        cachedHistory = capped
-    }
-
-    fun addHistoryItem(query: String, answer: String) = synchronized(historyLock) {
-        val items = loadHistory()
-        val updated = HistoryPolicy.upsert(items, query, answer, System.currentTimeMillis())
-        if (updated !== items) saveHistory(updated)
-    }
-
-    fun pruneExpiredHistory(retentionDays: Int, nowMs: Long): Int = synchronized(historyLock) {
-        val (kept, removed) = CleanupManager.pruneExpiredItems(loadHistory(), retentionDays, nowMs)
-        if (removed != 0) saveHistory(kept)
-        removed
-    }
-
-    fun recordSrsReview(itemId: Long, quality: ReviewQuality): WordHistoryItem? = synchronized(historyLock) {
-        val items = loadHistory().toMutableList()
-        val idx = items.indexOfFirst { it.id == itemId }
-        val now = System.currentTimeMillis()
-        if (idx < 0 || items[idx].nextReviewAt > now) return null
-        val updated = SrsEngine.applyReview(items[idx], quality, now)
-        items[idx] = updated
-        saveHistory(items)
-        updated
-    }
-
-    fun toggleStar(itemId: Long): Boolean = synchronized(historyLock) {
-        val items = loadHistory().toMutableList()
-        val idx = items.indexOfFirst { it.id == itemId }
-        if (idx < 0) return false
-        val updated = items[idx].copy(starred = !items[idx].starred)
-        items[idx] = updated
-        saveHistory(items)
-        updated.starred
-    }
-
-    fun deleteHistoryItem(itemId: Long) = synchronized(historyLock) {
-        saveHistory(loadHistory().filterNot { it.id == itemId })
-    }
-
-    fun clearUnstarredHistory(): Int = synchronized(historyLock) {
-        val all = loadHistory()
-        val kept = all.filter { it.starred }
-        saveHistory(kept)
-        all.size - kept.size
-    }
-
-    fun clearHistory() = synchronized(historyLock) {
-        prefs.edit().remove(KEY_HISTORY).apply()
-        cachedHistory = emptyList()
-    }
+    internal val history = HistoryStore.get(context)
 
     companion object {
         private val cacheLock = Any()
         @Volatile
         private var cachedConfig: AiConfig? = null
-        @Volatile
-        private var cachedHistory: List<WordHistoryItem>? = null
 
-        fun trimCache() {
-            synchronized(historyLock) {
-                cachedHistory = null
-            }
-        }
         private const val PREFS_NAME = "what_orb_prefs"
         private const val KEY_PROVIDER = "ai_provider"
         private const val KEY_API_KEY = "ai_api_key"
@@ -286,7 +165,5 @@ class SettingsRepository(context: Context) {
         private const val KEY_LAST_CLEANUP = "last_cleanup_ts"
         private const val KEY_ORB_X = "orb_x"
         private const val KEY_ORB_Y = "orb_y"
-        private const val KEY_HISTORY = "word_history"
-        private val historyLock = Any()
     }
 }

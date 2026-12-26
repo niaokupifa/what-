@@ -28,6 +28,7 @@ import com.whatorb.app.overlay.FloatingOrbService
 import com.whatorb.app.overlay.OrbState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 class HomeFragment : Fragment() {
@@ -170,8 +171,11 @@ class HomeFragment : Fragment() {
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                FloatingOrbService.isRunning.collect { running ->
-                    updateOrbUi(running)
+                launch { FloatingOrbService.isRunning.collect { updateOrbUi(it) } }
+                launch {
+                    host.settingsRepo.history.changes.collectLatest {
+                        if (!isHidden) refreshCounts()
+                    }
                 }
             }
         }
@@ -197,14 +201,8 @@ class HomeFragment : Fragment() {
         b.tvHomeModePill.text = if (cfg.lookupMode == LookupMode.LOCAL_FIRST && cfg.apiKey.isNotBlank()) {
             "本地优先 · AI 补查"
         } else cfg.lookupMode.displayName
-        if (b.quickActions.visibility == View.VISIBLE) {
-            b.btnQuickStar.bindFavorite(host.settingsRepo, lookupTerm) { refreshDashboard() }
-        }
         b.previewOrb.orbTheme = cfg.orbTheme
-
-        val history = host.settingsRepo.loadHistory()
-        b.tvStatHistory.text = history.size.toString()
-        b.tvStatStarred.text = history.count { it.starred }.toString()
+        if (!isHidden) viewLifecycleOwner.lifecycleScope.launch { refreshCounts() }
 
         val hasOverlay = Settings.canDrawOverlays(ctx)
         if (hasOverlay) {
@@ -374,12 +372,28 @@ class HomeFragment : Fragment() {
         }
     }
 
-    private fun rememberResult(query: String, answer: String, showAi: Boolean) {
+    private suspend fun refreshCounts() {
+        val history = host.settingsRepo.history
+        val counts = history.counts()
+        val b = _binding ?: return
+        b.tvStatHistory.text = counts.total.toString()
+        b.tvStatStarred.text = counts.starred.toString()
+        if (b.quickActions.visibility == View.VISIBLE) {
+            val term = lookupTerm
+            val item = history.find(term)
+            if (term == lookupTerm && b.quickActions.visibility == View.VISIBLE) {
+                b.btnQuickStar.bindFavorite(history, viewLifecycleOwner.lifecycleScope, item)
+            }
+        }
+    }
+
+    private suspend fun rememberResult(query: String, answer: String, showAi: Boolean) {
+        val history = host.settingsRepo.history
+        val card = history.remember(query, answer)
         lookupTerm = query
-        host.settingsRepo.addHistoryItem(query, answer)
+        binding.btnQuickStar.bindFavorite(history, viewLifecycleOwner.lifecycleScope, card)
         binding.quickActions.visibility = View.VISIBLE
         binding.btnQuickAi.visibility = if (showAi) View.VISIBLE else View.GONE
-        refreshDashboard()
     }
 
     override fun onDestroyView() {

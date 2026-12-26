@@ -14,8 +14,8 @@ android {
         applicationId = "com.whatorb.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 17
-        versionName = "11.0.0"
+        versionCode = 18
+        versionName = "11.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -30,7 +30,7 @@ android {
 
     buildTypes {
         debug {
-            applicationIdSuffix = ".preview"
+            applicationIdSuffix = if (providers.gradleProperty("sideBySide").isPresent) ".preview2" else ".preview"
             versionNameSuffix = "-preview"
         }
         release {

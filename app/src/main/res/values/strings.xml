@@ -13,4 +13,7 @@
     <string name="popup_label">What? 查词</string>
     <string name="capture_label">What? 悬浮词灵 · 框选识屏</string>
     <string name="capture_hint">请在「已下载的应用 / 已安装的服务」中打开「%1$s」</string>
+    <string name="history_unavailable">生词本暂时无法读写。请检查存储空间，现有数据不会被重置。</string>
+    <string name="star_saved">★ 已收藏</string>
+    <string name="star_add">☆ 收藏</string>
 </resources>

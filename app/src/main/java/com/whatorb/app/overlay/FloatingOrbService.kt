@@ -57,6 +57,7 @@ import com.whatorb.app.data.AiConfig
 import com.whatorb.app.data.CleanupManager
 import com.whatorb.app.data.LookupMode
 import com.whatorb.app.data.SettingsRepository
+import com.whatorb.app.data.HistoryStore
 import com.whatorb.app.dict.DictionaryManager
 import com.whatorb.app.ocr.OcrTextRecognizer
 import com.whatorb.app.ocr.ScreenCaptureManager
@@ -143,6 +144,7 @@ class FloatingOrbService : Service() {
     private var currentSpeakTarget = ""
     private var currentAnswerText = ""
     private var activeQueryJob: Job? = null
+    private var recentJob: Job? = null
 
     private var tts: TextToSpeech? = null
     private var isTtsReady = false
@@ -198,7 +200,6 @@ class FloatingOrbService : Service() {
         super.onTrimMemory(level)
         if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
             dictionaryManager.trimMemory()
-            SettingsRepository.trimCache()
         }
     }
 
@@ -664,8 +665,18 @@ class FloatingOrbService : Service() {
         orbView?.orbState = OrbState.IDLE
         setStatusDotColor(Color.parseColor("#A78BFA"))
 
-        val due = SrsEngine.getDueItems(settingsRepo.loadHistory())
-        val card = due.firstOrNull()
+        recentJob?.cancel()
+        views.reviewRow.visibility = View.GONE
+        views.tvAnswer.text = ""
+        views.tvSourceBadge.text = ""
+        activeQueryJob = serviceScope.launch {
+            val due = settingsRepo.history.due()
+            if (bar === views) showReviewCard(views, due)
+        }
+    }
+
+    private fun showReviewCard(views: OverlayChatBarBinding, due: HistoryStore.Due) {
+        val card = due.first
         if (card == null) {
             views.reviewRow.visibility = View.GONE
             views.tvQuery.text = "卡片复习"
@@ -674,11 +685,14 @@ class FloatingOrbService : Service() {
             return
         }
 
-        views.tvQuery.text = "复习 · 剩余 ${due.size} 张"
+        views.tvQuery.text = "复习 · 剩余 ${due.count} 张"
         views.tvSourceBadge.text = SrsEngine.masteryLabel(card)
         FloatingReview(views, card) { quality ->
-            settingsRepo.recordSrsReview(card.id, quality)
-            showFloatingMicroReview()
+            views.reviewRow.visibility = View.GONE
+            activeQueryJob = serviceScope.launch {
+                settingsRepo.history.review(card.id, quality)
+                if (bar === views) showFloatingMicroReview()
+            }
         }.show()
     }
 
@@ -806,6 +820,7 @@ class FloatingOrbService : Service() {
     }
 
     private fun showBoxedWordChips(tokens: List<String>, fullSentence: String) {
+        recentJob?.cancel()
         val container = recentChipsContainer ?: return
         val scroll = recentChipsScroll ?: return
         container.removeAllViews()
@@ -1074,6 +1089,7 @@ class FloatingOrbService : Service() {
     }
 
     private fun detachChatBar() {
+        recentJob?.cancel()
         chatBarView?.let {
             try {
                 windowManager.removeView(it)
@@ -1342,14 +1358,13 @@ class FloatingOrbService : Service() {
     }
 
     private fun refreshRecentWordChips() {
+        recentJob?.cancel()
+        recentJob = serviceScope.launch { showRecentWords(settingsRepo.history.recentTerms()) }
+    }
+
+    private fun showRecentWords(recent: List<String>) {
         val container = recentChipsContainer ?: return
         val scroll = recentChipsScroll ?: return
-        val recent = settingsRepo.loadHistory().asSequence()
-            .map { it.query.trim() }
-            .filter { it.length in 2..24 && !it.contains('\n') }
-            .distinctBy { it.lowercase() }
-            .take(5)
-            .toList()
         container.removeAllViews()
         if (recent.isEmpty()) {
             scroll.visibility = View.GONE
@@ -1467,9 +1482,10 @@ class FloatingOrbService : Service() {
         }
     }
 
-    private fun rememberAnswer(query: String) {
-        settingsRepo.addHistoryItem(query, currentAnswerText)
-        bar?.btnOrbStar?.bindFavorite(settingsRepo, query)
+    private suspend fun rememberAnswer(query: String) {
+        val history = settingsRepo.history
+        val item = history.remember(query, currentAnswerText)
+        bar?.btnOrbStar?.bindFavorite(history, serviceScope, item)
     }
 
     private fun streamFromAi(query: String) {

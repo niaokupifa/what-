@@ -10,27 +10,15 @@ internal object HistoryPolicy {
         return items.filter { it.starred || ++recent <= MAX_RECENT }
     }
 
-    fun upsert(
-        items: List<WordHistoryItem>,
-        query: String,
-        answer: String,
-        now: Long
-    ): List<WordHistoryItem> {
-        val word = query.trim()
-        val text = answer.trim()
-        if (word.isEmpty() || text.isEmpty()) return items
-        val previous = items.firstOrNull { it.query.equals(word, ignoreCase = true) }
-        val current = if (previous != null) {
-            previous.copy(query = word, answer = text, timestamp = now)
-        } else {
-            // Two entry points can complete in the same millisecond.
-            var id = now
-            while (items.any { it.id == id }) id++
-            WordHistoryItem(id, word, text, now)
-        }
-        return buildList {
-            add(current)
-            items.filterNotTo(this) { it.query.equals(word, ignoreCase = true) }
+    fun filter(items: List<WordHistoryItem>, stars: Boolean, query: String): List<WordHistoryItem> {
+        val text = query.trim()
+        if (text.isEmpty() && !stars) return items
+        return items.filter { item ->
+            (!stars || item.starred) && (text.isEmpty() ||
+                item.query.contains(text, ignoreCase = true) || item.answer.contains(text, ignoreCase = true))
         }
     }
+
+    /** Use the full term for lookup, migration and duplicate detection during restore. */
+    fun termKey(query: String): String = query.trim().lowercase()
 }

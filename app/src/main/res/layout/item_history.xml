@@ -4,15 +4,19 @@
     android:layout_height="wrap_content"
     android:layout_marginBottom="10dp"
     android:background="@drawable/bg_card"
+    android:clickable="true"
+    android:focusable="true"
+    android:foreground="?attr/selectableItemBackground"
     android:orientation="vertical"
-    android:padding="13dp">
+    android:paddingStart="14dp"
+    android:paddingTop="4dp"
+    android:paddingEnd="6dp"
+    android:paddingBottom="12dp">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
-
+        android:gravity="center_vertical">
         <TextView
             android:id="@+id/tvHistoryQuery"
             android:layout_width="0dp"
@@ -21,45 +25,33 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:textColor="@color/accent_cyan"
-            android:textSize="14.5sp"
+            android:textSize="17sp"
             android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/tvHistoryTime"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:textColor="@color/text_muted"
-            android:textSize="11sp" />
-
         <ImageButton
             android:id="@+id/btnStar"
-            android:layout_width="32dp"
-            android:layout_height="32dp"
-            android:layout_marginStart="4dp"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="收藏生词"
-            android:padding="6dp"
+            android:contentDescription="@string/vocab_star"
+            android:padding="12dp"
             android:scaleType="fitCenter"
             android:src="@drawable/ic_star_outline" />
-
-        <ImageButton
-            android:id="@+id/btnDelete"
-            android:layout_width="30dp"
-            android:layout_height="30dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="删除记录"
-            android:padding="6dp"
-            android:scaleType="fitCenter"
-            android:src="@drawable/ic_delete" />
     </LinearLayout>
-
     <TextView
         android:id="@+id/tvHistoryAnswer"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="5dp"
-        android:lineSpacingExtra="2.5dp"
+        android:layout_marginEnd="8dp"
+        android:ellipsize="end"
+        android:lineSpacingExtra="2dp"
+        android:maxLines="2"
         android:textColor="@color/text_primary"
-        android:textSize="13sp" />
+        android:textSize="14sp" />
+    <TextView
+        android:id="@+id/tvHistoryTime"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:textColor="@color/text_secondary"
+        android:textSize="12sp" />
 </LinearLayout>

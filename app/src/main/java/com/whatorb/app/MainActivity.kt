@@ -98,7 +98,6 @@ class MainActivity : AppCompatActivity() {
         super.onTrimMemory(level)
         if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
             dictionaryManager.trimMemory()
-            SettingsRepository.trimCache()
         }
     }
 
