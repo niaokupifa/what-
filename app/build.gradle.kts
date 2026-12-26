@@ -14,8 +14,8 @@ android {
         applicationId = "com.whatorb.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 18
-        versionName = "11.1.0"
+        versionCode = 19
+        versionName = "11.2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -36,6 +36,7 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            signingConfig = signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

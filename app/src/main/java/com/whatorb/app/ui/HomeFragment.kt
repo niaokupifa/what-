@@ -97,6 +97,14 @@ class HomeFragment : Fragment() {
             ).show()
         }
 
+        binding.btnOpenQuickSearch.setOnClickListener {
+            expandQuickSearch(focusKeyboard = true)
+        }
+
+        binding.btnCloseQuickSearch.setOnClickListener {
+            collapseQuickSearch()
+        }
+
         binding.btnQuickSearch.setOnClickListener {
             runQuickSearch()
         }
@@ -252,20 +260,47 @@ class HomeFragment : Fragment() {
         }
     }
 
+    private fun expandQuickSearch(focusKeyboard: Boolean) {
+        val b = _binding ?: return
+        b.btnOpenQuickSearch.visibility = View.GONE
+        b.searchInputRow.visibility = View.VISIBLE
+        if (focusKeyboard) {
+            b.etQuickSearch.requestFocus()
+            b.etQuickSearch.post {
+                val win = activity?.window ?: return@post
+                androidx.core.view.WindowCompat.getInsetsController(win, b.etQuickSearch)
+                    .show(androidx.core.view.WindowInsetsCompat.Type.ime())
+            }
+        }
+    }
+
+    private fun collapseQuickSearch() {
+        val b = _binding ?: return
+        activity?.window?.let { win ->
+            androidx.core.view.WindowCompat.getInsetsController(win, b.root)
+                .hide(androidx.core.view.WindowInsetsCompat.Type.ime())
+        }
+        b.etQuickSearch.clearFocus()
+        b.homeRootContainer.requestFocus()
+        b.suggestionList.visibility = View.GONE
+        b.searchInputRow.visibility = View.GONE
+        b.btnOpenQuickSearch.visibility = View.VISIBLE
+    }
+
     private fun updateOrbUi(running: Boolean) {
         val ctx = context ?: return
         if (running) {
-            binding.tvOrbStatus.text = "轻触查词，长按选择框选、剪贴板、打字或复习"
+            binding.tvOrbStatus.text = "词灵已悬于桌面 · 切回任意应用即可使用"
             binding.tvOrbStatus.setTextColor(ctx.getColor(R.color.status_ok))
-            binding.btnToggleOrb.text = "关闭悬浮球"
+            binding.btnToggleOrb.text = "●  悬浮词灵运行中 · 点击收起"
             binding.btnToggleOrb.setTextColor(ctx.getColor(R.color.status_ok))
             binding.btnToggleOrb.setBackgroundResource(R.drawable.bg_folio_cta_running)
             binding.previewOrb.lowPowerIdle = true
             binding.previewOrb.orbState = OrbState.IDLE
         } else {
-            binding.tvOrbStatus.text = "在其他应用里查词，保留当前阅读位置"
+            binding.tvOrbStatus.text = "词灵静候书页间 · 一键召唤至桌面"
             binding.tvOrbStatus.setTextColor(ctx.getColor(R.color.text_secondary))
-            binding.btnToggleOrb.text = "开启悬浮球"
+            binding.btnToggleOrb.text = "✦  开启桌面悬浮词灵"
             binding.btnToggleOrb.setTextColor(ctx.getColor(R.color.book_ivory))
             binding.btnToggleOrb.setBackgroundResource(R.drawable.bg_folio_cta)
             binding.previewOrb.lowPowerIdle = false
@@ -276,7 +311,7 @@ class HomeFragment : Fragment() {
     private fun runQuickSearch(askAi: Boolean = false) {
         val query = if (askAi) lookupTerm else binding.etQuickSearch.text?.toString()?.trim().orEmpty()
         if (query.isEmpty()) {
-            binding.etQuickSearch.requestFocus()
+            expandQuickSearch(focusKeyboard = true)
             return
         }
         suggestJob?.cancel()

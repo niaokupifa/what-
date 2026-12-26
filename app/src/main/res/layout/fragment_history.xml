@@ -3,9 +3,9 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:paddingStart="18dp"
+    android:paddingStart="@dimen/page_padding_h"
     android:paddingTop="12dp"
-    android:paddingEnd="18dp">
+    android:paddingEnd="@dimen/page_padding_h">
 
     <LinearLayout
         android:id="@+id/historyHeading"

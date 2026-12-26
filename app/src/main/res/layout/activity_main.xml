@@ -16,26 +16,50 @@
             android:layout_height="0dp"
             android:layout_weight="1" />
 
-        <!-- Floating Frosted Glass Bottom Dock -->
+        <!-- Floating Frosted Glass Folio Dock (balanced icon spacing, zero Material3 pill squishing, tablet-centered) -->
         <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:paddingStart="14dp"
+            android:paddingStart="@dimen/dock_margin_h"
             android:paddingTop="6dp"
-            android:paddingEnd="14dp"
+            android:paddingEnd="@dimen/dock_margin_h"
             android:paddingBottom="12dp">
 
-            <com.google.android.material.bottomnavigation.BottomNavigationView
-                android:id="@+id/bottomNav"
+            <FrameLayout
+                android:id="@+id/dockSurface"
                 android:layout_width="match_parent"
-                android:layout_height="72dp"
+                android:layout_height="62dp"
                 android:background="@drawable/bg_bottom_dock"
-                android:elevation="12dp"
-                app:itemActiveIndicatorStyle="@null"
-                app:itemIconTint="@color/nav_item_color"
-                app:itemTextColor="@color/nav_item_color"
-                app:labelVisibilityMode="labeled"
-                app:menu="@menu/bottom_nav_menu" />
+                android:clipToOutline="true"
+                android:elevation="12dp">
+
+                <com.google.android.material.bottomnavigation.BottomNavigationView
+                    android:id="@+id/bottomNav"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:background="@android:color/transparent"
+                    app:elevation="0dp"
+                    app:itemActiveIndicatorStyle="@null"
+                    app:itemIconSize="21dp"
+                    app:itemIconTint="@color/nav_item_color"
+                    app:itemPaddingBottom="8dp"
+                    app:itemPaddingTop="10dp"
+                    app:itemRippleColor="@android:color/transparent"
+                    app:itemTextAppearanceActive="@style/WhatOrb.NavLabelActive"
+                    app:itemTextAppearanceInactive="@style/WhatOrb.NavLabelInactive"
+                    app:itemTextColor="@color/nav_item_color"
+                    app:labelVisibilityMode="labeled"
+                    app:menu="@menu/bottom_nav_menu" />
+
+                <!-- Silky gliding antique-gold/cyan bookmark accent bar -->
+                <View
+                    android:id="@+id/dockActiveIndicator"
+                    android:layout_width="28dp"
+                    android:layout_height="2.5dp"
+                    android:layout_gravity="top|start"
+                    android:background="@drawable/bg_dock_indicator"
+                    android:visibility="invisible" />
+            </FrameLayout>
         </FrameLayout>
 
     </LinearLayout>

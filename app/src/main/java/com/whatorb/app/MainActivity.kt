@@ -71,6 +71,7 @@ class MainActivity : AppCompatActivity() {
             switchToTab(TAG_HOME)
         }
 
+        binding.bottomNav.isItemActiveIndicatorEnabled = false
         binding.bottomNav.setOnItemSelectedListener { item ->
             val targetTag = when (item.itemId) {
                 R.id.nav_dict -> TAG_DICT
@@ -78,14 +79,49 @@ class MainActivity : AppCompatActivity() {
                 R.id.nav_settings -> TAG_SETTINGS
                 else -> TAG_HOME
             }
+            binding.bottomNav.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
             switchToTab(targetTag)
+            moveDockIndicator(tabIndexFor(targetTag), animate = true)
             true
+        }
+
+        binding.dockSurface.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            moveDockIndicator(tabIndexFor(activeTabTag), animate = false)
+        }
+        binding.dockSurface.post {
+            moveDockIndicator(tabIndexFor(activeTabTag), animate = false)
         }
 
         // Run DB warm-up and scheduled expired-history/cache cleanup off the main thread for fast cold start
         lifecycleScope.launch {
             dictionaryManager.warmUp(settingsRepo.loadConfig())
             CleanupManager.runAutoCleanupIfDue(applicationContext, settingsRepo)
+        }
+    }
+
+    private fun tabIndexFor(tag: String): Int = when (tag) {
+        TAG_DICT -> 1
+        TAG_HISTORY -> 2
+        TAG_SETTINGS -> 3
+        else -> 0
+    }
+
+    private fun moveDockIndicator(index: Int, animate: Boolean) {
+        val dockWidth = binding.dockSurface.width
+        val indicator = binding.dockActiveIndicator
+        if (dockWidth <= 0 || indicator.width <= 0) return
+        val tabWidth = dockWidth / 4f
+        val targetX = tabWidth * index + (tabWidth - indicator.width) * 0.5f
+        indicator.visibility = android.view.View.VISIBLE
+        if (animate) {
+            indicator.animate()
+                .translationX(targetX)
+                .setDuration(200L)
+                .setInterpolator(android.view.animation.DecelerateInterpolator())
+                .start()
+        } else {
+            indicator.animate().cancel()
+            indicator.translationX = targetX
         }
     }
 

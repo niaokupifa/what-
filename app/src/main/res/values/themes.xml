@@ -45,4 +45,16 @@
         <item name="android:textSize">14sp</item>
         <item name="cornerRadius">14dp</item>
     </style>
+
+    <style name="WhatOrb.NavLabelActive" parent="TextAppearance.Material3.LabelSmall">
+        <item name="android:textSize">11sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">0.03</item>
+    </style>
+
+    <style name="WhatOrb.NavLabelInactive" parent="TextAppearance.Material3.LabelSmall">
+        <item name="android:textSize">11sp</item>
+        <item name="android:textStyle">normal</item>
+        <item name="android:letterSpacing">0.03</item>
+    </style>
 </resources>

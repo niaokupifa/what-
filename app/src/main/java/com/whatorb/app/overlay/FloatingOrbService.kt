@@ -159,7 +159,51 @@ class FloatingOrbService : Service() {
         }
     }
 
+    private val listeningWatchdogRunnable = Runnable {
+        if (isListening) {
+            val captured = latestPartialText.trim()
+            stopListeningInternal()
+            if (captured.isNotEmpty()) {
+                submitQuery(captured)
+            } else {
+                orbView?.orbState = OrbState.IDLE
+                setStatusDotColor(Color.parseColor("#F59E0B"))
+                tvQuery?.text = "没听清，再点一下悬浮球即可重录"
+            }
+        }
+    }
+    private var pendingVoiceStartRunnable: Runnable? = null
+
     override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        hideRadialSectorMenu()
+        removeSelectionOverlay()
+        val orb = orbView
+        val oParams = orbParams
+        if (orb != null && oParams != null) {
+            val (sw, sh) = getScreenSize()
+            val (nx, ny) = OverlayPositionCalculator.clampOrbPosition(
+                x = oParams.x,
+                y = oParams.y,
+                orbSizePx = orbSizePx,
+                screenWidth = sw,
+                screenHeight = sh,
+                topSafeMargin = dpToPx(28),
+                bottomSafeMargin = dpToPx(40)
+            )
+            oParams.x = nx
+            oParams.y = ny
+            try {
+                windowManager.updateViewLayout(orb, oParams)
+            } catch (_: Exception) {
+            }
+        }
+        if (isChatBarVisible) {
+            repositionChatBar()
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -733,18 +777,25 @@ class FloatingOrbService : Service() {
             }
         )
 
+        val baseFlags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                baseFlags
+            } else {
+                baseFlags or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+            },
             PixelFormat.TRANSLUCENT
         ).apply {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 layoutInDisplayCutoutMode =
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                fitInsetsTypes = 0
             }
         }
 
@@ -771,10 +822,12 @@ class FloatingOrbService : Service() {
         activeQueryJob = serviceScope.launch {
             // Temporarily hide orb so the captured region is 100% unobstructed
             orbView?.visibility = View.INVISIBLE
+            val (sw, sh) = getScreenSize()
+            val dpi = resources.displayMetrics.densityDpi
             val bitmap = try {
-                delay(110L)
+                delay(180L)
                 com.whatorb.app.ocr.HawkEyeAccessibilityService.captureRegionIfAvailable(rect)
-                    ?: screenCaptureManager.captureRegion(rect)
+                    ?: screenCaptureManager.captureRegion(rect, sw, sh, dpi)
             } finally {
                 orbView?.visibility = View.VISIBLE
             }
@@ -887,22 +940,36 @@ class FloatingOrbService : Service() {
 
     private fun onOrbTapped() {
         config = settingsRepo.loadConfig()
+        ensureChatBarAttached()
+        hideTextInput()
+
         if (isListening) {
             val captured = latestPartialText.trim()
             stopListeningInternal()
             if (captured.isNotEmpty()) {
                 submitQuery(captured)
             } else {
-                orbView?.orbState = OrbState.IDLE
-                setStatusDotColor(Color.parseColor("#94A3B8"))
-                tvQuery?.text = getString(R.string.status_ready)
+                // Tapping the orb while silent/stuck immediately restarts fresh voice recording
+                orbView?.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                restartVoiceListeningAfterDelay()
             }
             return
         }
 
-        ensureChatBarAttached()
-        hideTextInput()
         startVoiceListening()
+    }
+
+    private fun restartVoiceListeningAfterDelay(shadowingTarget: String? = null) {
+        pendingVoiceStartRunnable?.let { mainHandler.removeCallbacks(it) }
+        orbView?.orbState = OrbState.LISTENING
+        setStatusDotColor(Color.parseColor("#38BDF8"))
+        tvQuery?.text = "正在重新开启语音…"
+        val runnable = Runnable {
+            pendingVoiceStartRunnable = null
+            startVoiceListening(shadowingTarget)
+        }
+        pendingVoiceStartRunnable = runnable
+        mainHandler.postDelayed(runnable, 140L)
     }
 
     private fun ensureChatBarAttached() {
@@ -1049,6 +1116,7 @@ class FloatingOrbService : Service() {
         val oParams = orbParams
         val ox = oParams?.x ?: dpToPx(16)
         val oy = oParams?.y ?: (screenH / 3)
+        val isTablet = resources.configuration.smallestScreenWidthDp >= 600
 
         return OverlayPositionCalculator.calculateChatBarPlacement(
             orbX = ox,
@@ -1056,10 +1124,10 @@ class FloatingOrbService : Service() {
             orbSizePx = orbSizePx,
             screenWidth = screenW,
             screenHeight = screenH,
-            gapPx = dpToPx(6),
-            edgeMarginPx = dpToPx(10),
-            preferredBarWidthPx = dpToPx(276),
-            minBarWidthPx = dpToPx(196),
+            gapPx = dpToPx(8),
+            edgeMarginPx = dpToPx(12),
+            preferredBarWidthPx = dpToPx(if (isTablet) 340 else 276),
+            minBarWidthPx = dpToPx(204),
             estimatedBarHeightPx = dpToPx(220),
             topSafeMargin = dpToPx(36),
             bottomSafeMargin = dpToPx(64)
@@ -1192,16 +1260,14 @@ class FloatingOrbService : Service() {
         if (!hasAudioPerm) {
             orbView?.orbState = OrbState.IDLE
             setStatusDotColor(Color.parseColor("#F59E0B"))
-            tvQuery?.text = "未开启麦克风权限，可直接打字查词"
-            showTextInput()
+            tvQuery?.text = "未开启麦克风权限 · 可点右上角键盘打字"
             return
         }
 
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
             orbView?.orbState = OrbState.IDLE
             setStatusDotColor(Color.parseColor("#F59E0B"))
-            tvQuery?.text = "当前手机未检测到系统语音识别，请直接输入单词"
-            showTextInput()
+            tvQuery?.text = "未检测到系统语音识别 · 可点右上角键盘输入"
             return
         }
 
@@ -1253,15 +1319,13 @@ class FloatingOrbService : Service() {
 
                 override fun onEndOfSpeech() {
                     if (recognizer !== speechRecognizer) return
-                    isListening = false
                     orbView?.setAudioLevel(0f)
                 }
 
                 override fun onError(error: Int) {
                     if (recognizer !== speechRecognizer) return
-                    isListening = false
-                    orbView?.setAudioLevel(0f)
                     val fallbackText = latestPartialText.trim()
+                    stopListeningInternal()
                     if (fallbackText.isNotEmpty()) {
                         handleSpokenResult(fallbackText)
                         return
@@ -1270,29 +1334,27 @@ class FloatingOrbService : Service() {
                     setStatusDotColor(Color.parseColor("#F59E0B"))
                     tvQuery?.text = when (error) {
                         SpeechRecognizer.ERROR_NO_MATCH,
-                        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "没听清，点麦克风再说或点键盘输入"
+                        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "没听清，再点一下悬浮球重录"
                         SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "请先在 App 中开启麦克风权限"
                         SpeechRecognizer.ERROR_NETWORK,
-                        SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "语音识别网络异常，可直接打字提问"
-                        else -> "语音暂不可用 (code $error)，可直接打字提问"
+                        SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "语音识别网络异常，点悬浮球重试或点键盘"
+                        else -> "语音未识别 (code $error)，再点一下悬浮球重录"
                     }
-                    if (shadowingTarget == null) showTextInput()
                 }
 
                 override fun onResults(results: Bundle?) {
                     if (recognizer !== speechRecognizer) return
-                    isListening = false
-                    orbView?.setAudioLevel(0f)
                     val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     val finalText = matches?.firstOrNull()?.trim()
                         ?.takeIf { it.isNotEmpty() }
                         ?: latestPartialText.trim()
+                    stopListeningInternal()
                     if (finalText.isNotEmpty()) {
                         handleSpokenResult(finalText)
                     } else {
                         orbView?.orbState = OrbState.IDLE
                         setStatusDotColor(Color.parseColor("#F59E0B"))
-                        tvQuery?.text = "没听清，请重试或输入单词"
+                        tvQuery?.text = "没听清，再点一下悬浮球重录"
                     }
                 }
 
@@ -1335,17 +1397,21 @@ class FloatingOrbService : Service() {
                 getString(R.string.status_listening)
             }
             if (shadowingTarget == null) answerScroll?.visibility = View.GONE
+            mainHandler.removeCallbacks(listeningWatchdogRunnable)
+            mainHandler.postDelayed(listeningWatchdogRunnable, 10_000L)
             recognizer.startListening(intent)
         } catch (_: Exception) {
-            isListening = false
+            stopListeningInternal()
             orbView?.orbState = OrbState.IDLE
             setStatusDotColor(Color.parseColor("#F59E0B"))
-            tvQuery?.text = "启动语音失败，可直接打字查词"
-            if (shadowingTarget == null) showTextInput()
+            tvQuery?.text = "启动语音失败，再点一下悬浮球重试"
         }
     }
 
     private fun stopListeningInternal() {
+        mainHandler.removeCallbacks(listeningWatchdogRunnable)
+        pendingVoiceStartRunnable?.let { mainHandler.removeCallbacks(it) }
+        pendingVoiceStartRunnable = null
         isListening = false
         orbView?.setAudioLevel(0f)
         val active = speechRecognizer

@@ -80,7 +80,40 @@ class ScreenCaptureManager(private val context: Context) {
         }
     }
 
-    suspend fun captureRegion(region: Rect): Bitmap? = withContext(Dispatchers.IO) {
+    suspend fun captureRegion(
+        region: Rect,
+        currentScreenW: Int = 0,
+        currentScreenH: Int = 0,
+        densityDpi: Int = 0
+    ): Bitmap? = withContext(Dispatchers.IO) {
+        if (currentScreenW > 0 && currentScreenH > 0 &&
+            (captureWidth != currentScreenW || captureHeight != currentScreenH)
+        ) {
+            val vd = virtualDisplay
+            if (vd != null) {
+                try {
+                    val newReader = ImageReader.newInstance(
+                        currentScreenW,
+                        currentScreenH,
+                        PixelFormat.RGBA_8888,
+                        2
+                    )
+                    val oldReader = imageReader
+                    vd.resize(currentScreenW, currentScreenH, if (densityDpi > 0) densityDpi else 320)
+                    vd.surface = newReader.surface
+                    imageReader = newReader
+                    captureWidth = currentScreenW
+                    captureHeight = currentScreenH
+                    try {
+                        oldReader?.close()
+                    } catch (_: Exception) {
+                    }
+                    delay(90L)
+                } catch (_: Exception) {
+                }
+            }
+        }
+
         val reader = imageReader ?: return@withContext null
         val w = captureWidth
         val h = captureHeight

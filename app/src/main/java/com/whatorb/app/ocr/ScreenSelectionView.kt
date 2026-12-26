@@ -160,9 +160,26 @@ class ScreenSelectionView(
     private val barConfirmRectF = RectF()
     private var lastGradientLeft = Float.NaN
     private var lastGradientRight = Float.NaN
+    private var safeTopInsetPx = 0f
+    private var safeBottomInsetPx = 0f
+    private val screenLoc = IntArray(2)
 
     init {
         setLayerType(LAYER_TYPE_HARDWARE, null)
+    }
+
+    override fun onApplyWindowInsets(insets: android.view.WindowInsets): android.view.WindowInsets {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            val sys = insets.getInsets(
+                android.view.WindowInsets.Type.statusBars() or
+                    android.view.WindowInsets.Type.displayCutout()
+            )
+            val nav = insets.getInsets(android.view.WindowInsets.Type.navigationBars())
+            safeTopInsetPx = sys.top.toFloat()
+            safeBottomInsetPx = nav.bottom.toFloat()
+            invalidate()
+        }
+        return super.onApplyWindowInsets(insets)
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -173,9 +190,9 @@ class ScreenSelectionView(
         // Dimmed full-screen scrim
         canvas.drawRect(0f, 0f, w, h, scrimPaint)
 
-        // Top floating instruction pill
-        val topY = 48f * density
-        val pillW = min(w - 28f * density, 344f * density)
+        // Top floating instruction pill (respects status bar & display cutout on phones & tablets)
+        val topY = max(36f * density, safeTopInsetPx + 14f * density)
+        val pillW = min(w - 28f * density, 360f * density)
         val pillH = 42f * density
         bannerRectF.set((w - pillW) / 2f, topY, (w + pillW) / 2f, topY + pillH)
         canvas.drawRoundRect(bannerRectF, 21f * density, 21f * density, bannerBgPaint)
@@ -189,18 +206,19 @@ class ScreenSelectionView(
         val textOffsetY = -(textPaint.descent() + textPaint.ascent()) * 0.5f
         canvas.drawText(label, bannerRectF.centerX(), bannerRectF.centerY() + textOffsetY, textPaint)
 
-        // Bottom cancel pill shown while idle/drawing
+        // Bottom cancel pill shown while idle/drawing (respects nav bar / tablet taskbar)
         if (mode != Mode.ADJUSTING) {
-            val cancelW = 108f * density
-            val cancelH = 38f * density
+            val cancelW = 112f * density
+            val cancelH = 40f * density
+            val cancelBottom = h - max(46f * density, safeBottomInsetPx + 24f * density)
             idleCancelRectF.set(
                 (w - cancelW) / 2f,
-                h - 86f * density,
+                cancelBottom - cancelH,
                 (w + cancelW) / 2f,
-                h - 86f * density + cancelH
+                cancelBottom
             )
-            canvas.drawRoundRect(idleCancelRectF, 19f * density, 19f * density, bannerBgPaint)
-            canvas.drawRoundRect(idleCancelRectF, 19f * density, 19f * density, bannerStrokePaint)
+            canvas.drawRoundRect(idleCancelRectF, 20f * density, 20f * density, bannerBgPaint)
+            canvas.drawRoundRect(idleCancelRectF, 20f * density, 20f * density, bannerStrokePaint)
             val cancelOffsetY = -(cancelPaint.descent() + cancelPaint.ascent()) * 0.5f
             canvas.drawText(
                 "取消识屏",
@@ -333,16 +351,16 @@ class ScreenSelectionView(
         screenW: Float,
         screenH: Float
     ) {
-        val barW = min(screenW - 28f * density, 286f * density)
+        val barW = min(screenW - 28f * density, 296f * density)
         val barH = 48f * density
         val placed = SelectionBoxGeometry.computeActionBarBounds(
             box = box,
             barW = barW,
             barH = barH,
             marginPx = 14f * density,
-            gapPx = 16f * density,
-            topSafePx = 104f * density,
-            bottomSafePx = 42f * density,
+            gapPx = 26f * density,
+            topSafePx = max(96f * density, safeTopInsetPx + 66f * density),
+            bottomSafePx = max(36f * density, safeBottomInsetPx + 18f * density),
             screenW = screenW,
             screenH = screenH
         )
@@ -362,14 +380,12 @@ class ScreenSelectionView(
         barRedrawRectF.set(barCancelRectF.right + 2f * density, barRectF.top + pad, barCancelRectF.right + redrawW, barRectF.bottom - pad)
         barConfirmRectF.set(barRedrawRectF.right + 4f * density, barRectF.top + pad, barRectF.right - pad, barRectF.bottom - pad)
 
-        // Pressed highlights for Cancel / Redraw
         if (pressedBarAction == BarAction.CANCEL) {
             canvas.drawRoundRect(barCancelRectF, innerRad, innerRad, barPressedPaint)
         } else if (pressedBarAction == BarAction.REDRAW) {
             canvas.drawRoundRect(barRedrawRectF, innerRad, innerRad, barPressedPaint)
         }
 
-        // Aurora gradient primary pill for Confirm
         if (lastGradientLeft != barConfirmRectF.left || lastGradientRight != barConfirmRectF.right) {
             confirmFillPaint.shader = LinearGradient(
                 barConfirmRectF.left,
@@ -416,8 +432,8 @@ class ScreenSelectionView(
                             x = x,
                             y = y,
                             box = box,
-                            cornerRadiusPx = 24f * density,
-                            edgeHalfThicknessPx = 18f * density
+                            cornerRadiusPx = 26f * density,
+                            edgeHalfThicknessPx = 20f * density
                         )
                         if (handle != SelectionBoxGeometry.DragHandle.NONE) {
                             activeHandle = handle
@@ -457,7 +473,6 @@ class ScreenSelectionView(
 
             MotionEvent.ACTION_MOVE -> {
                 if (pressedBarAction != BarAction.NONE) {
-                    // Cancel press visual if finger slides off the button
                     if (hitBarAction(x, y) != pressedBarAction) {
                         pressedBarAction = BarAction.NONE
                         invalidate()
@@ -513,11 +528,15 @@ class ScreenSelectionView(
                                 val finalBox = adjustedBox
                                 if (finalBox != null) {
                                     performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                    // Convert view-local coordinates to absolute physical screen coordinates
+                                    getLocationOnScreen(screenLoc)
+                                    val ox = screenLoc[0]
+                                    val oy = screenLoc[1]
                                     val rect = Rect(
-                                        finalBox.left.toInt(),
-                                        finalBox.top.toInt(),
-                                        finalBox.right.toInt(),
-                                        finalBox.bottom.toInt()
+                                        ox + finalBox.left.toInt(),
+                                        oy + finalBox.top.toInt(),
+                                        ox + finalBox.right.toInt(),
+                                        oy + finalBox.bottom.toInt()
                                     )
                                     onRegionSelected(rect)
                                 }
@@ -539,13 +558,30 @@ class ScreenSelectionView(
                 if (mode == Mode.DRAWING) {
                     val dx = abs(curX - startX)
                     val dy = abs(curY - startY)
-                    val minW = 26f * density
-                    val minH = 18f * density
-                    if (dx >= minW && dy >= minH) {
-                        val l = min(startX, curX).coerceIn(0f, width.toFloat())
-                        val t = min(startY, curY).coerceIn(0f, height.toFloat())
-                        val r = max(startX, curX).coerceIn(0f, width.toFloat())
-                        val b = max(startY, curY).coerceIn(0f, height.toFloat())
+                    val minDrawW = 18f * density
+                    val minDrawH = 12f * density
+                    if (dx >= minDrawW && dy >= minDrawH) {
+                        val wF = width.toFloat()
+                        val hF = height.toFloat()
+                        var l = min(startX, curX).coerceIn(0f, wF)
+                        var t = min(startY, curY).coerceIn(0f, hF)
+                        var r = max(startX, curX).coerceIn(0f, wF)
+                        var b = max(startY, curY).coerceIn(0f, hF)
+                        // Auto-expand tiny quick single-word drags to an easily adjustable minimum size
+                        val minBoxW = 36f * density
+                        val minBoxH = 24f * density
+                        if (r - l < minBoxW) {
+                            val padX = (minBoxW - (r - l)) * 0.5f
+                            l = (l - padX).coerceAtLeast(0f)
+                            r = (l + minBoxW).coerceAtMost(wF)
+                            l = (r - minBoxW).coerceAtLeast(0f)
+                        }
+                        if (b - t < minBoxH) {
+                            val padY = (minBoxH - (b - t)) * 0.5f
+                            t = (t - padY).coerceAtLeast(0f)
+                            b = (t + minBoxH).coerceAtMost(hF)
+                            t = (b - minBoxH).coerceAtLeast(0f)
+                        }
                         adjustedBox = SelectionBoxGeometry.BoxF(l, t, r, b)
                         mode = Mode.ADJUSTING
                         performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
@@ -559,12 +595,13 @@ class ScreenSelectionView(
             }
 
             MotionEvent.ACTION_CANCEL -> {
+                // Keep the adjusted box intact instead of dismissing on accidental palm/edge cancel
                 pressedBarAction = BarAction.NONE
                 activeHandle = SelectionBoxGeometry.DragHandle.NONE
                 if (mode == Mode.DRAWING) {
-                    mode = Mode.IDLE
+                    mode = if (adjustedBox != null) Mode.ADJUSTING else Mode.IDLE
                 }
-                onCancelled()
+                invalidate()
                 return true
             }
         }
