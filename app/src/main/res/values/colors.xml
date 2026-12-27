@@ -8,7 +8,6 @@
     <color name="accent_cyan">#38BDF8</color>
     <color name="accent_violet">#8B5CF6</color>
     <color name="accent_pink">#EC4899</color>
-    <color name="accent_indigo">#6366F1</color>
 
     <color name="text_primary">#F5F0E6</color>
     <color name="text_secondary">#A6B3CB</color>
@@ -24,8 +23,6 @@
     <color name="status_warn">#FBBF24</color>
     <color name="status_error">#F87171</color>
 
-    <!-- Overlay frosted dark pill colors -->
-    <color name="overlay_glass_bg">#F20B1222</color>
-    <color name="overlay_glass_stroke">#778B5CF6</color>
+    <!-- Overlay frosted dark input color -->
     <color name="overlay_input_bg">#CC151F36</color>
 </resources>

@@ -105,7 +105,7 @@
         <TextView
             android:id="@+id/btnOrbStar"
             android:layout_width="wrap_content"
-            android:layout_height="40dp"
+            android:layout_height="32dp"
             android:gravity="center"
             android:paddingHorizontal="6dp"
             android:textColor="@color/book_gold"
@@ -114,7 +114,7 @@
             android:visibility="gone" />
     </LinearLayout>
 
-    <!-- v9.0.0: Quick recent looked-up word chips for 1-tap switching -->
+    <!-- Quick recent looked-up word chips for 1-tap switching -->
     <HorizontalScrollView
         android:id="@+id/recentChipsScroll"
         android:layout_width="match_parent"
@@ -190,7 +190,7 @@
         android:id="@+id/answerActionsRow"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="7dp"
+        android:layout_marginTop="8dp"
         android:gravity="end|center_vertical"
         android:orientation="horizontal"
         android:visibility="gone">
@@ -198,12 +198,12 @@
         <LinearLayout
             android:id="@+id/btnAskAi"
             android:layout_width="wrap_content"
-            android:layout_height="26dp"
+            android:layout_height="28dp"
             android:background="@drawable/bg_overlay_input"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingStart="9dp"
-            android:paddingEnd="9dp"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
             android:visibility="gone">
 
             <TextView
@@ -211,27 +211,7 @@
                 android:layout_height="wrap_content"
                 android:text="✨ AI详解"
                 android:textColor="@color/accent_cyan"
-                android:textSize="11sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:id="@+id/btnShadowing"
-            android:layout_width="wrap_content"
-            android:layout_height="26dp"
-            android:layout_marginStart="5dp"
-            android:background="@drawable/bg_overlay_input"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="8dp"
-            android:paddingEnd="8dp">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="🎙跟读"
-                android:textColor="@color/accent_pink"
-                android:textSize="11sp"
+                android:textSize="11.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
@@ -307,6 +287,7 @@
             android:background="@drawable/bg_overlay_input"
             android:hint="@string/hint_type_word"
             android:imeOptions="actionSend"
+            android:importantForAutofill="no"
             android:inputType="text"
             android:maxLines="1"
             android:paddingStart="10dp"

@@ -71,6 +71,7 @@ class MainActivity : AppCompatActivity() {
             switchToTab(TAG_HOME)
         }
 
+        binding.dockSurface.clipToOutline = true
         binding.bottomNav.isItemActiveIndicatorEnabled = false
         binding.bottomNav.setOnItemSelectedListener { item ->
             val targetTag = when (item.itemId) {

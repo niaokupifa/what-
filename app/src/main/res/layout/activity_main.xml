@@ -1,66 +1,61 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/bg_app_backdrop">
+    android:background="@drawable/bg_app_backdrop"
+    android:orientation="vertical">
 
-    <LinearLayout
+    <FrameLayout
+        android:id="@+id/fragmentContainer"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:orientation="vertical">
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+
+    <!-- Floating Frosted Glass Folio Dock (balanced icon spacing, zero Material3 pill squishing, tablet-centered) -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingStart="@dimen/dock_margin_h"
+        android:paddingTop="6dp"
+        android:paddingEnd="@dimen/dock_margin_h"
+        android:paddingBottom="12dp">
 
         <FrameLayout
-            android:id="@+id/fragmentContainer"
+            android:id="@+id/dockSurface"
             android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1" />
+            android:layout_height="62dp"
+            android:background="@drawable/bg_bottom_dock"
+            android:elevation="12dp">
 
-        <!-- Floating Frosted Glass Folio Dock (balanced icon spacing, zero Material3 pill squishing, tablet-centered) -->
-        <FrameLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:paddingStart="@dimen/dock_margin_h"
-            android:paddingTop="6dp"
-            android:paddingEnd="@dimen/dock_margin_h"
-            android:paddingBottom="12dp">
-
-            <FrameLayout
-                android:id="@+id/dockSurface"
+            <com.google.android.material.bottomnavigation.BottomNavigationView
+                android:id="@+id/bottomNav"
                 android:layout_width="match_parent"
-                android:layout_height="62dp"
-                android:background="@drawable/bg_bottom_dock"
-                android:clipToOutline="true"
-                android:elevation="12dp">
+                android:layout_height="match_parent"
+                android:background="@android:color/transparent"
+                app:elevation="0dp"
+                app:itemActiveIndicatorStyle="@null"
+                app:itemIconSize="21dp"
+                app:itemIconTint="@color/nav_item_color"
+                app:itemPaddingBottom="8dp"
+                app:itemPaddingTop="10dp"
+                app:itemRippleColor="@android:color/transparent"
+                app:itemTextAppearanceActive="@style/WhatOrb.NavLabelActive"
+                app:itemTextAppearanceInactive="@style/WhatOrb.NavLabelInactive"
+                app:itemTextColor="@color/nav_item_color"
+                app:labelVisibilityMode="labeled"
+                app:menu="@menu/bottom_nav_menu" />
 
-                <com.google.android.material.bottomnavigation.BottomNavigationView
-                    android:id="@+id/bottomNav"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:background="@android:color/transparent"
-                    app:elevation="0dp"
-                    app:itemActiveIndicatorStyle="@null"
-                    app:itemIconSize="21dp"
-                    app:itemIconTint="@color/nav_item_color"
-                    app:itemPaddingBottom="8dp"
-                    app:itemPaddingTop="10dp"
-                    app:itemRippleColor="@android:color/transparent"
-                    app:itemTextAppearanceActive="@style/WhatOrb.NavLabelActive"
-                    app:itemTextAppearanceInactive="@style/WhatOrb.NavLabelInactive"
-                    app:itemTextColor="@color/nav_item_color"
-                    app:labelVisibilityMode="labeled"
-                    app:menu="@menu/bottom_nav_menu" />
-
-                <!-- Silky gliding antique-gold/cyan bookmark accent bar -->
-                <View
-                    android:id="@+id/dockActiveIndicator"
-                    android:layout_width="28dp"
-                    android:layout_height="2.5dp"
-                    android:layout_gravity="top|start"
-                    android:background="@drawable/bg_dock_indicator"
-                    android:visibility="invisible" />
-            </FrameLayout>
+            <!-- Silky gliding antique-gold/cyan bookmark accent bar -->
+            <View
+                android:id="@+id/dockActiveIndicator"
+                android:layout_width="24dp"
+                android:layout_height="2.5dp"
+                android:layout_gravity="top|start"
+                android:layout_marginTop="2dp"
+                android:background="@drawable/bg_dock_indicator"
+                android:visibility="invisible" />
         </FrameLayout>
+    </FrameLayout>
 
-    </LinearLayout>
-</FrameLayout>
+</LinearLayout>

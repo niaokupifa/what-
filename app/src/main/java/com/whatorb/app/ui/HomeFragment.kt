@@ -129,7 +129,6 @@ class HomeFragment : Fragment() {
                 quickSearchJob?.cancel()
                 binding.suggestionList.visibility = View.GONE
                 binding.quickActions.visibility = View.GONE
-                binding.wordGraphView.visibility = View.GONE
                 binding.tvQuickResult.visibility = View.GONE
                 binding.tvQuickSource.visibility = View.GONE
                 val input = s?.toString()?.trim().orEmpty()
@@ -170,12 +169,6 @@ class HomeFragment : Fragment() {
             }
             override fun afterTextChanged(s: android.text.Editable?) {}
         })
-
-        binding.wordGraphView.onNodeClickListener = { clickedWord ->
-            binding.etQuickSearch.setText(clickedWord)
-            binding.suggestionList.visibility = View.GONE
-            runQuickSearch()
-        }
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -317,7 +310,6 @@ class HomeFragment : Fragment() {
         suggestJob?.cancel()
         quickSearchJob?.cancel()
         binding.suggestionList.visibility = View.GONE
-        binding.wordGraphView.visibility = View.GONE
         binding.quickActions.visibility = View.GONE
         binding.spellingAlternatives.visibility = View.GONE
         binding.etQuickSearch.clearFocus()
@@ -339,12 +331,6 @@ class HomeFragment : Fragment() {
                     } else hit.formattedText
                     if (hit.isError) return@launch
                     if (hit.alternatives.isNotEmpty()) showAlternatives(hit.alternatives)
-                    val morph = if (hit.isSentence) null else com.whatorb.app.graph.MorphRootAnalyzer.analyze(hit.headword)
-                    if (morph != null && morph.cognates.isNotEmpty()) {
-                        val rootLabel = morph.rootKey?.let { "$it(${morph.rootMeaning.orEmpty()})" }.orEmpty()
-                        binding.wordGraphView.setGraph(hit.headword, rootLabel, morph.cognates)
-                        binding.wordGraphView.visibility = View.VISIBLE
-                    }
                     rememberResult(hit.lookupTerm, hit.formattedText, showAi = cfg.apiKey.isNotBlank())
                     return@launch
                 }
@@ -382,10 +368,16 @@ class HomeFragment : Fragment() {
 
     private fun showAlternatives(words: List<String>) = with(binding.spellingAlternatives) {
         removeAllViews()
+        val strokePx = resources.displayMetrics.density
         for (word in words) {
             addView(Chip(context).apply {
                 text = word
                 isCheckable = false
+                setChipBackgroundColorResource(R.color.chip_bg_color)
+                setChipStrokeColorResource(R.color.chip_stroke_color)
+                chipStrokeWidth = strokePx
+                setTextColor(context.getColor(R.color.book_ivory))
+                textSize = 12.5f
                 setOnClickListener {
                     binding.etQuickSearch.setText(word)
                     binding.etQuickSearch.setSelection(word.length)
@@ -398,8 +390,9 @@ class HomeFragment : Fragment() {
 
     private fun styleEntry(text: String, word: String) = SpannableString(text).apply {
         val flags = Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+        setSpan(android.text.style.TypefaceSpan("serif"), 0, word.length, flags)
         setSpan(StyleSpan(android.graphics.Typeface.BOLD), 0, word.length, flags)
-        setSpan(RelativeSizeSpan(1.35f), 0, word.length, flags)
+        setSpan(RelativeSizeSpan(1.38f), 0, word.length, flags)
         val details = text.indexOf("\n\n")
         if (details >= 0) {
             setSpan(RelativeSizeSpan(0.88f), details, length, flags)

@@ -88,8 +88,8 @@
                         android:layout_height="wrap_content"
                         android:gravity="center_horizontal"
                         android:orientation="vertical"
-                        android:paddingTop="14dp"
-                        android:paddingBottom="20dp">
+                        android:paddingTop="6dp"
+                        android:paddingBottom="14dp">
 
                         <TextView
                             android:layout_width="wrap_content"
@@ -98,25 +98,25 @@
                             android:letterSpacing="0.04"
                             android:text="What? 悬浮词灵"
                             android:textColor="@color/book_ivory"
-                            android:textSize="30sp"
+                            android:textSize="28sp"
                             android:textStyle="bold" />
 
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="5dp"
+                            android:layout_marginTop="4dp"
                             android:fontFamily="serif"
                             android:letterSpacing="0.06"
                             android:text="一页随身词海  ·  悬于指尖的星光"
                             android:textColor="@color/text_secondary"
-                            android:textSize="12.5sp"
+                            android:textSize="12sp"
                             android:textStyle="italic" />
 
                         <com.whatorb.app.overlay.SiriOrbView
                             android:id="@+id/previewOrb"
-                            android:layout_width="128dp"
-                            android:layout_height="128dp"
-                            android:layout_marginTop="20dp"
+                            android:layout_width="112dp"
+                            android:layout_height="112dp"
+                            android:layout_marginTop="12dp"
                             android:clickable="true"
                             android:contentDescription="点击开启或关闭桌面悬浮球"
                             android:focusable="true" />
@@ -125,19 +125,19 @@
                             android:id="@+id/tvOrbStatus"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="10dp"
+                            android:layout_marginTop="8dp"
                             android:fontFamily="serif"
                             android:gravity="center"
                             android:text="词灵静候书页间 · 一键召唤至桌面"
                             android:textColor="@color/text_secondary"
-                            android:textSize="13.5sp" />
+                            android:textSize="13sp" />
 
                         <TextView
                             android:id="@+id/btnToggleOrb"
                             android:layout_width="match_parent"
-                            android:layout_height="56dp"
+                            android:layout_height="52dp"
                             android:layout_marginStart="8dp"
-                            android:layout_marginTop="16dp"
+                            android:layout_marginTop="12dp"
                             android:layout_marginEnd="8dp"
                             android:background="@drawable/bg_folio_cta"
                             android:clickable="true"
@@ -148,13 +148,13 @@
                             android:letterSpacing="0.05"
                             android:text="✦  开启桌面悬浮词灵"
                             android:textColor="@color/book_ivory"
-                            android:textSize="16sp"
+                            android:textSize="15.5sp"
                             android:textStyle="bold" />
 
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="9dp"
+                            android:layout_marginTop="8dp"
                             android:text="横竖屏自动适配 · 多应用分屏悬浮流畅不卡顿"
                             android:textColor="@color/text_muted"
                             android:textSize="11.5sp" />
@@ -164,7 +164,7 @@
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="0.8dp"
-                    android:layout_marginTop="4dp"
+                    android:layout_marginTop="2dp"
                     android:background="@color/book_rule" />
 
                 <LinearLayout
@@ -172,8 +172,8 @@
                     android:layout_height="wrap_content"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:paddingTop="14dp"
-                    android:paddingBottom="14dp">
+                    android:paddingTop="12dp"
+                    android:paddingBottom="12dp">
 
                     <LinearLayout
                         android:layout_width="0dp"
@@ -304,14 +304,21 @@
                     android:foreground="?attr/selectableItemBackground"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:paddingStart="16dp"
+                    android:paddingStart="15dp"
                     android:paddingEnd="14dp">
+
+                    <ImageView
+                        android:layout_width="17dp"
+                        android:layout_height="17dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_search" />
 
                     <TextView
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
+                        android:layout_marginStart="10dp"
                         android:layout_weight="1"
-                        android:text="🔍  点击这里输入查词（英文 / 中文 / 长句）"
+                        android:text="点击输入查词（英文 / 中文 / 长句）"
                         android:textColor="@color/text_secondary"
                         android:textSize="13.5sp" />
 
@@ -341,6 +348,7 @@
                         android:background="@drawable/bg_search_glow"
                         android:hint="输英文、中文或长句…"
                         android:imeOptions="actionSearch"
+                        android:importantForAutofill="no"
                         android:inputType="textNoSuggestions"
                         android:maxLines="1"
                         android:paddingStart="14dp"
@@ -440,13 +448,6 @@
                         android:textColor="@color/accent_cyan" />
                 </LinearLayout>
 
-                <com.whatorb.app.graph.WordGraphView
-                    android:id="@+id/wordGraphView"
-                    android:layout_width="match_parent"
-                    android:layout_height="196dp"
-                    android:layout_marginTop="10dp"
-                    android:visibility="gone" />
-
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="0.8dp"
@@ -468,6 +469,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
+                    android:baselineAligned="false"
                     android:orientation="horizontal">
 
                     <LinearLayout
@@ -555,6 +557,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
+                    android:baselineAligned="false"
                     android:orientation="horizontal">
 
                     <LinearLayout
@@ -684,7 +687,7 @@
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnGrantOverlay"
-                        style="@style/Widget.Material3.Button.TonalButton"
+                        style="@style/WhatOrb.TonalButton"
                         android:layout_width="wrap_content"
                         android:layout_height="34dp"
                         android:insetTop="0dp"
@@ -733,7 +736,7 @@
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnGrantA11y"
-                        style="@style/Widget.Material3.Button.TonalButton"
+                        style="@style/WhatOrb.TonalButton"
                         android:layout_width="wrap_content"
                         android:layout_height="34dp"
                         android:insetTop="0dp"
@@ -781,7 +784,7 @@
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnGrantMic"
-                        style="@style/Widget.Material3.Button.TonalButton"
+                        style="@style/WhatOrb.TonalButton"
                         android:layout_width="wrap_content"
                         android:layout_height="34dp"
                         android:insetTop="0dp"
@@ -800,9 +803,9 @@
             android:fontFamily="serif"
             android:gravity="center"
             android:letterSpacing="0.20"
-            android:text="✦  WHAT? FOLIO EDITION · v11.2  ✦"
+            android:text="✦  WHAT? FOLIO EDITION · v11.3  ✦"
             android:textColor="@color/text_muted"
-            android:textSize="10sp" />
+            android:textSize="11sp" />
 
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

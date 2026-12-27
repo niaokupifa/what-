@@ -230,34 +230,34 @@ class ScreenSelectionView(
             idleCancelRectF.setEmpty()
         }
 
-        val currentBox = when (mode) {
+        when (mode) {
             Mode.DRAWING -> {
                 val l = min(startX, curX)
                 val t = min(startY, curY)
                 val r = max(startX, curX)
                 val b = max(startY, curY)
-                if (r - l < 8f || b - t < 8f) null else SelectionBoxGeometry.BoxF(l, t, r, b)
+                if (r - l < 8f || b - t < 8f) return
+                drawSelectionFrame(canvas, l, t, r, b, showHandles = false)
             }
-            Mode.ADJUSTING -> adjustedBox
-            Mode.IDLE -> null
-        } ?: return
-
-        drawSelectionFrame(canvas, currentBox, showHandles = (mode == Mode.ADJUSTING))
-
-        if (mode == Mode.ADJUSTING) {
-            drawConfirmationBar(canvas, currentBox, w, h)
+            Mode.ADJUSTING -> {
+                val box = adjustedBox ?: return
+                drawSelectionFrame(canvas, box.left, box.top, box.right, box.bottom, showHandles = true)
+                drawConfirmationBar(canvas, box, w, h)
+            }
+            Mode.IDLE -> return
         }
     }
 
     private fun drawSelectionFrame(
         canvas: Canvas,
-        box: SelectionBoxGeometry.BoxF,
+        left: Float,
+        top: Float,
+        right: Float,
+        bottom: Float,
         showHandles: Boolean
     ) {
-        val left = box.left
-        val top = box.top
-        val right = box.right
-        val bottom = box.bottom
+        val boxW = right - left
+        val boxH = bottom - top
         selectionRectF.set(left, top, right, bottom)
         val r = 10f * density
 
@@ -266,8 +266,8 @@ class ScreenSelectionView(
 
         // Subtle alignment rule-of-thirds grid only while actively dragging/resizing
         if (showHandles && activeHandle != SelectionBoxGeometry.DragHandle.NONE) {
-            val thirdW = box.width / 3f
-            val thirdH = box.height / 3f
+            val thirdW = boxW / 3f
+            val thirdH = boxH / 3f
             canvas.drawLine(left + thirdW, top + r * 0.5f, left + thirdW, bottom - r * 0.5f, guideGridPaint)
             canvas.drawLine(left + thirdW * 2f, top + r * 0.5f, left + thirdW * 2f, bottom - r * 0.5f, guideGridPaint)
             canvas.drawLine(left + r * 0.5f, top + thirdH, right - r * 0.5f, top + thirdH, guideGridPaint)
@@ -278,7 +278,7 @@ class ScreenSelectionView(
         canvas.drawRoundRect(selectionRectF, r, r, bPaint)
 
         // Glowing corner L-brackets
-        val cornerLen = min(18f * density, min(box.width, box.height) * 0.34f)
+        val cornerLen = min(18f * density, min(boxW, boxH) * 0.34f)
         canvas.drawLine(left, top + cornerLen, left, top, cornerPaint)
         canvas.drawLine(left, top, left + cornerLen, top, cornerPaint)
         canvas.drawLine(right - cornerLen, top, right, top, cornerPaint)
@@ -299,8 +299,8 @@ class ScreenSelectionView(
         // 4 edge midpoint pill grips (shown whenever that edge has room)
         val gripHalfLong = 12f * density
         val gripHalfShort = 2.4f * density
-        if (box.width >= 64f * density) {
-            val cx = box.centerX
+        if (boxW >= 64f * density) {
+            val cx = (left + right) * 0.5f
             drawEdgeGrip(
                 canvas,
                 cx - gripHalfLong, top - gripHalfShort, cx + gripHalfLong, top + gripHalfShort,
@@ -312,8 +312,8 @@ class ScreenSelectionView(
                 activeHandle == SelectionBoxGeometry.DragHandle.BOTTOM
             )
         }
-        if (box.height >= 48f * density) {
-            val cy = box.centerY
+        if (boxH >= 48f * density) {
+            val cy = (top + bottom) * 0.5f
             drawEdgeGrip(
                 canvas,
                 left - gripHalfShort, cy - gripHalfLong, left + gripHalfShort, cy + gripHalfLong,
@@ -410,6 +410,8 @@ class ScreenSelectionView(
         canvas.drawText("↺ 重框", barRedrawRectF.centerX(), redrawTextY, redrawPaint)
         canvas.drawText("✓ 确认识词", barConfirmRectF.centerX(), confirmTextY, confirmTextPaint)
     }
+
+    override fun performClick(): Boolean = super.performClick()
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val x = event.x
@@ -513,6 +515,7 @@ class ScreenSelectionView(
                     val action = pressedBarAction
                     pressedBarAction = BarAction.NONE
                     if (hitBarAction(x, y) == action) {
+                        performClick()
                         when (action) {
                             BarAction.CANCEL -> {
                                 onCancelled()

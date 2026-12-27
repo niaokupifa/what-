@@ -23,9 +23,10 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:ellipsize="end"
+            android:fontFamily="serif"
             android:maxLines="1"
             android:textColor="@color/accent_cyan"
-            android:textSize="17sp"
+            android:textSize="17.5sp"
             android:textStyle="bold" />
         <ImageButton
             android:id="@+id/btnStar"

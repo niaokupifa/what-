@@ -100,10 +100,10 @@ class AuroraAmbientView @JvmOverloads constructor(
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        val r = (min(w, h) * 0.72f).coerceAtLeast(120f)
-        shader1 = RadialGradient(0f, 0f, r, Color.parseColor("#4438BDF8"), Color.TRANSPARENT, Shader.TileMode.CLAMP)
-        shader2 = RadialGradient(0f, 0f, r * 1.05f, Color.parseColor("#488B5CF6"), Color.TRANSPARENT, Shader.TileMode.CLAMP)
-        shader3 = RadialGradient(0f, 0f, r * 0.9f, Color.parseColor("#36EC4899"), Color.TRANSPARENT, Shader.TileMode.CLAMP)
+        val r = (min(w, h) * 0.44f).coerceAtLeast(80f)
+        shader1 = RadialGradient(0f, 0f, r, Color.parseColor("#3038BDF8"), Color.TRANSPARENT, Shader.TileMode.CLAMP)
+        shader2 = RadialGradient(0f, 0f, r * 1.04f, Color.parseColor("#368B5CF6"), Color.TRANSPARENT, Shader.TileMode.CLAMP)
+        shader3 = RadialGradient(0f, 0f, r * 0.88f, Color.parseColor("#24E6C27A"), Color.TRANSPARENT, Shader.TileMode.CLAMP)
         paint1.shader = shader1
         paint2.shader = shader2
         paint3.shader = shader3
@@ -115,27 +115,29 @@ class AuroraAmbientView @JvmOverloads constructor(
         val h = height.toFloat()
         if (w <= 0f || h <= 0f || shader1 == null) return
 
-        val r = (min(w, h) * 0.72f).coerceAtLeast(120f)
+        val r = (min(w, h) * 0.44f).coerceAtLeast(80f)
+        val cx = w * 0.50f
+        val cy = h * 0.46f
 
-        val x1 = w * 0.22f + cos(phase) * w * 0.12f
-        val y1 = h * 0.28f + sin(phase * 0.8f) * h * 0.14f
+        val x1 = cx - w * 0.08f + cos(phase) * w * 0.045f
+        val y1 = cy - h * 0.04f + sin(phase * 0.8f) * h * 0.04f
         matrix1.reset()
         matrix1.setTranslate(x1, y1)
         shader1?.setLocalMatrix(matrix1)
         canvas.drawCircle(x1, y1, r, paint1)
 
-        val x2 = w * 0.78f + cos(phase + 2.1f) * w * 0.14f
-        val y2 = h * 0.42f + sin(phase * 0.7f + 1.2f) * h * 0.15f
+        val x2 = cx + w * 0.08f + cos(phase + 2.1f) * w * 0.045f
+        val y2 = cy + h * 0.03f + sin(phase * 0.7f + 1.2f) * h * 0.04f
         matrix2.reset()
         matrix2.setTranslate(x2, y2)
         shader2?.setLocalMatrix(matrix2)
-        canvas.drawCircle(x2, y2, r * 1.05f, paint2)
+        canvas.drawCircle(x2, y2, r * 1.04f, paint2)
 
-        val x3 = w * 0.50f + sin(phase * 1.1f) * w * 0.18f
-        val y3 = h * 0.76f + cos(phase * 0.9f) * h * 0.10f
+        val x3 = cx + sin(phase * 1.1f) * w * 0.05f
+        val y3 = cy + h * 0.08f + cos(phase * 0.9f) * h * 0.03f
         matrix3.reset()
         matrix3.setTranslate(x3, y3)
         shader3?.setLocalMatrix(matrix3)
-        canvas.drawCircle(x3, y3, r * 0.9f, paint3)
+        canvas.drawCircle(x3, y3, r * 0.88f, paint3)
     }
 }

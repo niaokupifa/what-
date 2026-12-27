@@ -14,8 +14,8 @@ android {
         applicationId = "com.whatorb.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 19
-        versionName = "11.2.0"
+        versionCode = 20
+        versionName = "11.3.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -64,6 +64,17 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = uiSmoke
         unitTests.isReturnDefaultValues = true
+        unitTests.all { test ->
+            if (uiSmoke) {
+                test.systemProperty(
+                    "robolectric.dependency.repo.url",
+                    "https://maven-central.storage-download.googleapis.com/maven2"
+                )
+            }
+            System.getProperty("whatorb.screenshots")?.let { dir ->
+                test.systemProperty("whatorb.screenshots", dir)
+            }
+        }
     }
 }
 

@@ -277,14 +277,21 @@
             android:foreground="?attr/selectableItemBackground"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingStart="16dp"
+            android:paddingStart="15dp"
             android:paddingEnd="14dp">
+
+            <ImageView
+                android:layout_width="17dp"
+                android:layout_height="17dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_search" />
 
             <TextView
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
+                android:layout_marginStart="10dp"
                 android:layout_weight="1"
-                android:text="🔍  点击这里输入查词（英文 / 中文 / 长句）"
+                android:text="点击输入查词（英文 / 中文 / 长句）"
                 android:textColor="@color/text_secondary"
                 android:textSize="13.5sp" />
 
@@ -315,6 +322,7 @@
                 android:background="@drawable/bg_search_glow"
                 android:hint="输英文、中文或长句…"
                 android:imeOptions="actionSearch"
+                android:importantForAutofill="no"
                 android:inputType="textNoSuggestions"
                 android:maxLines="1"
                 android:paddingStart="14dp"
@@ -414,13 +422,6 @@
                 android:textColor="@color/accent_cyan" />
         </LinearLayout>
 
-        <com.whatorb.app.graph.WordGraphView
-            android:id="@+id/wordGraphView"
-            android:layout_width="match_parent"
-            android:layout_height="196dp"
-            android:layout_marginTop="10dp"
-            android:visibility="gone" />
-
         <!-- CHAPTER II: Radial Wheel Gestures -->
         <View
             android:layout_width="match_parent"
@@ -443,7 +444,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:text="轻触点球语音提问（未识别可再点球重录），长按坍缩后滑向四方"
+            android:text="轻触点球语音提问 · 长按坍缩滑向四方"
             android:textColor="@color/text_muted"
             android:textSize="11.5sp" />
 
@@ -451,6 +452,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
+            android:baselineAligned="false"
             android:orientation="horizontal">
 
             <LinearLayout
@@ -538,6 +540,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
+            android:baselineAligned="false"
             android:orientation="horizontal">
 
             <LinearLayout
@@ -668,7 +671,7 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnGrantOverlay"
-                style="@style/Widget.Material3.Button.TonalButton"
+                style="@style/WhatOrb.TonalButton"
                 android:layout_width="wrap_content"
                 android:layout_height="34dp"
                 android:insetTop="0dp"
@@ -717,7 +720,7 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnGrantA11y"
-                style="@style/Widget.Material3.Button.TonalButton"
+                style="@style/WhatOrb.TonalButton"
                 android:layout_width="wrap_content"
                 android:layout_height="34dp"
                 android:insetTop="0dp"
@@ -765,7 +768,7 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnGrantMic"
-                style="@style/Widget.Material3.Button.TonalButton"
+                style="@style/WhatOrb.TonalButton"
                 android:layout_width="wrap_content"
                 android:layout_height="34dp"
                 android:insetTop="0dp"
@@ -783,9 +786,9 @@
             android:fontFamily="serif"
             android:gravity="center"
             android:letterSpacing="0.20"
-            android:text="✦  WHAT? FOLIO EDITION · v11.2  ✦"
+            android:text="✦  WHAT? FOLIO EDITION · v11.3  ✦"
             android:textColor="@color/text_muted"
-            android:textSize="10sp" />
+            android:textSize="11sp" />
 
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

@@ -3,83 +3,118 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:descendantFocusability="beforeDescendants"
+    android:focusable="true"
+    android:focusableInTouchMode="true"
     android:paddingStart="@dimen/page_padding_h"
-    android:paddingTop="12dp"
+    android:paddingTop="18dp"
     android:paddingEnd="@dimen/page_padding_h">
 
     <LinearLayout
         android:id="@+id/historyHeading"
-        app:layout_constraintTop_toTopOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical">
+        android:orientation="vertical"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
+
         <TextView
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="@string/vocab_title"
-            android:textColor="@color/book_ivory"
-            android:textSize="25sp"
-            android:textStyle="bold" />
-        <TextView
-            android:id="@+id/btnManage"
             android:layout_width="wrap_content"
-            android:layout_height="48dp"
-            android:background="?attr/selectableItemBackground"
-            android:focusable="true"
-            android:gravity="center"
-            android:paddingHorizontal="6dp"
-            android:text="@string/vocab_manage"
-            android:textColor="@color/accent_cyan"
-            android:textSize="14sp" />
+            android:layout_height="wrap_content"
+            android:fontFamily="serif"
+            android:letterSpacing="0.16"
+            android:text="FOLIO III  ·  词笺摘录"
+            android:textColor="@color/book_gold"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:fontFamily="serif"
+                android:text="@string/vocab_title"
+                android:textColor="@color/book_ivory"
+                android:textSize="25sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/btnManage"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:background="?attr/selectableItemBackground"
+                android:focusable="true"
+                android:gravity="center"
+                android:paddingHorizontal="6dp"
+                android:text="@string/vocab_manage"
+                android:textColor="@color/accent_cyan"
+                android:textSize="13.5sp" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="0.8dp"
+            android:layout_marginTop="4dp"
+            android:background="@color/book_gold_rule" />
     </LinearLayout>
 
     <ProgressBar
         android:id="@+id/transferProgress"
-        app:layout_constraintTop_toBottomOf="@id/historyHeading"
-        app:layout_constraintStart_toStartOf="parent"
         style="?android:attr/progressBarStyleHorizontal"
         android:layout_width="match_parent"
         android:layout_height="5dp"
         android:indeterminate="true"
-        android:visibility="gone" />
+        android:visibility="gone"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/historyHeading" />
 
     <LinearLayout
         android:id="@+id/reviewSummary"
-        app:layout_constraintTop_toBottomOf="@id/transferProgress"
-        app:layout_constraintStart_toStartOf="parent"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
+        android:layout_marginTop="12dp"
         android:background="@drawable/bg_card"
         android:gravity="center_vertical"
-        android:padding="14dp">
+        android:padding="14dp"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/transferProgress">
+
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:orientation="vertical">
+
             <TextView
                 android:id="@+id/tvReviewScope"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:fontFamily="serif"
                 android:text="@string/vocab_review_all"
                 android:textColor="@color/book_gold"
-                android:textSize="15sp"
+                android:textSize="15.5sp"
                 android:textStyle="bold" />
+
             <TextView
                 android:id="@+id/tvSrsStats"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
+                android:layout_marginTop="5dp"
                 android:textColor="@color/text_secondary"
                 android:textSize="12sp" />
         </LinearLayout>
+
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnStartFlashcards"
             android:layout_width="wrap_content"
-            android:layout_height="48dp"
+            android:layout_height="46dp"
             android:insetTop="0dp"
             android:insetBottom="0dp"
             android:paddingHorizontal="16dp"
@@ -88,26 +123,28 @@
             android:textSize="14sp"
             android:textStyle="bold"
             app:backgroundTint="@color/book_gold"
-            app:cornerRadius="16dp" />
+            app:cornerRadius="15dp" />
     </LinearLayout>
 
     <LinearLayout
         android:id="@+id/flashcardPanel"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        app:layout_constraintTop_toBottomOf="@id/reviewSummary"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
         android:layout_marginTop="14dp"
         android:layout_marginBottom="8dp"
         android:background="@drawable/bg_card"
         android:orientation="vertical"
         android:padding="16dp"
-        android:visibility="gone">
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/reviewSummary">
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center_vertical">
+
             <TextView
                 android:id="@+id/tvFlashcardMastery"
                 android:layout_width="0dp"
@@ -115,6 +152,7 @@
                 android:layout_weight="1"
                 android:textColor="@color/text_secondary"
                 android:textSize="13sp" />
+
             <TextView
                 android:id="@+id/tvFlashcardRemain"
                 android:layout_width="wrap_content"
@@ -122,61 +160,71 @@
                 android:textColor="@color/accent_cyan"
                 android:textSize="13sp" />
         </LinearLayout>
+
         <ScrollView
             android:id="@+id/flashcardScroll"
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="1"
             android:layout_marginVertical="12dp"
+            android:layout_weight="1"
             android:fillViewport="true">
+
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center"
                 android:orientation="vertical">
+
                 <TextView
                     android:id="@+id/tvFlashcardWord"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:fontFamily="serif"
                     android:gravity="center"
-                    android:textColor="@color/text_primary"
-                    android:textSize="25sp"
+                    android:textColor="@color/book_ivory"
+                    android:textSize="26sp"
                     android:textStyle="bold" />
+
                 <TextView
                     android:id="@+id/tvFlashcardBack"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
-                    android:lineSpacingExtra="4dp"
+                    android:lineSpacingExtra="4.5dp"
                     android:textColor="@color/text_secondary"
                     android:textSize="15sp" />
             </LinearLayout>
         </ScrollView>
+
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnRevealCard"
-            style="@style/Widget.Material3.Button.TonalButton"
+            style="@style/WhatOrb.TonalButton"
             android:layout_width="match_parent"
             android:layout_height="50dp"
             android:insetTop="0dp"
             android:insetBottom="0dp"
             android:text="@string/vocab_reveal"
             app:cornerRadius="14dp" />
+
         <LinearLayout
             android:id="@+id/flashcardGradeRow"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:visibility="gone">
+
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnGradeForgot"
                 style="@style/VocabGrade"
                 android:text="@string/vocab_forgot"
                 android:textColor="@color/status_error" />
+
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnGradeHard"
                 style="@style/VocabGrade"
                 android:layout_marginHorizontal="6dp"
                 android:text="@string/vocab_hard"
                 android:textColor="@color/status_warn" />
+
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnGradeEasy"
                 style="@style/VocabGrade"
@@ -189,30 +237,33 @@
         android:id="@+id/listPanel"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        app:layout_constraintTop_toBottomOf="@id/reviewSummary"
+        android:orientation="vertical"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        android:orientation="vertical">
+        app:layout_constraintTop_toBottomOf="@id/reviewSummary">
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:gravity="center_vertical">
+
             <EditText
                 android:id="@+id/etFilterHistory"
                 android:layout_width="0dp"
-                android:layout_weight="1"
                 android:layout_height="48dp"
-                android:importantForAutofill="no"
+                android:layout_weight="1"
                 android:background="@drawable/bg_overlay_input"
                 android:hint="@string/vocab_hint"
                 android:imeOptions="actionDone"
+                android:importantForAutofill="no"
                 android:inputType="text"
                 android:maxLines="1"
                 android:paddingHorizontal="14dp"
                 android:textColor="@color/text_primary"
                 android:textColorHint="@color/text_secondary"
                 android:textSize="14sp" />
+
             <TextView
                 android:id="@+id/btnFinishSearch"
                 android:layout_width="56dp"
@@ -225,23 +276,26 @@
                 android:textSize="14sp"
                 android:visibility="gone" />
         </LinearLayout>
+
         <com.google.android.material.chip.ChipGroup
             android:id="@+id/chipGroupHistoryFilter"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
+            app:checkedChip="@id/chipFilterAll"
             app:selectionRequired="true"
-            app:singleSelection="true"
-            app:checkedChip="@id/chipFilterAll">
+            app:singleSelection="true">
+
             <com.google.android.material.chip.Chip
                 android:id="@+id/chipFilterAll"
-                style="@style/Widget.Material3.Chip.Filter"
+                style="@style/WhatOrb.Chip"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/vocab_all" />
+
             <com.google.android.material.chip.Chip
                 android:id="@+id/chipFilterStarred"
-                style="@style/Widget.Material3.Chip.Filter"
+                style="@style/WhatOrb.Chip"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/vocab_favorites" />

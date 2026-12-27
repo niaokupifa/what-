@@ -57,14 +57,16 @@ object RadialSectorCalculator {
 class RadialSectorMenuView(
     context: Context,
     val centerX: Float,
-    val centerY: Float
+    val centerY: Float,
+    private val anchorX: Float = centerX,
+    private val anchorY: Float = centerY
 ) : View(context) {
 
     private val density = resources.displayMetrics.density
     private val innerRadius = 34f * density
     private val baseOuterRadius = 112f * density
     private val hoverExpandPx = 15f * density
-    val deadzonePx = 30f * density
+    val deadzonePx = 28f * density
 
     private val activeSectors = listOf(
         RadialSector.RIGHT,
@@ -84,6 +86,7 @@ class RadialSectorMenuView(
     private val outerRect = RectF()
     private val innerRect = RectF()
     private val sectorPath = Path()
+    private val viewLoc = IntArray(2)
 
     private val scrimPaint = Paint().apply {
         color = Color.parseColor("#3D040814")
@@ -141,10 +144,11 @@ class RadialSectorMenuView(
     }
 
     /**
-     * Updates finger position in raw screen coordinates and returns true if the active sector changed.
+     * Updates finger position in raw screen coordinates relative to the thumb's hold anchor
+     * (so sliding left/right works naturally even when the visual wheel nudged inward from an edge).
      */
     fun updatePointer(rawX: Float, rawY: Float): Boolean {
-        val next = RadialSectorCalculator.resolveSector(rawX - centerX, rawY - centerY, deadzonePx)
+        val next = RadialSectorCalculator.resolveSector(rawX - anchorX, rawY - anchorY, deadzonePx)
         val changed = next != selectedSector
         selectedSector = next
         return changed
@@ -165,6 +169,10 @@ class RadialSectorMenuView(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+
+        getLocationOnScreen(viewLoc)
+        val drawCx = centerX - viewLoc[0]
+        val drawCy = centerY - viewLoc[1]
 
         // Subtle dimmed backdrop fade-in
         scrimPaint.alpha = (openProgress * 78f).toInt().coerceIn(0, 88)
@@ -188,8 +196,8 @@ class RadialSectorMenuView(
             val startDeg = sector.startAngleDeg + gapDeg
 
             buildAnnularWedgePath(
-                cx = centerX,
-                cy = centerY,
+                cx = drawCx,
+                cy = drawCy,
                 innerR = sectorInnerR,
                 outerR = sectorOuterR,
                 startAngle = startDeg,
@@ -228,8 +236,8 @@ class RadialSectorMenuView(
             if (scale > 0.45f) {
                 val midRad = Math.toRadians((sector.startAngleDeg + 45f).toDouble())
                 val midR = (sectorInnerR + sectorOuterR) * 0.52f
-                val tx = centerX + (cos(midRad) * midR).toFloat()
-                val ty = centerY + (sin(midRad) * midR).toFloat()
+                val tx = drawCx + (cos(midRad) * midR).toFloat()
+                val ty = drawCy + (sin(midRad) * midR).toFloat()
 
                 val textAlpha = (((scale - 0.45f) / 0.55f) * (if (selectedSector == RadialSector.NONE || hover > 0.2f) 255f else 175f))
                     .toInt().coerceIn(0, 255)
@@ -244,12 +252,12 @@ class RadialSectorMenuView(
 
         // Subtle luminous ring around the imploded center orb
         centerRingPaint.alpha = (180 * scale).toInt().coerceIn(0, 220)
-        canvas.drawCircle(centerX, centerY, curInnerR - 3f * density, centerRingPaint)
+        canvas.drawCircle(drawCx, drawCy, curInnerR - 3f * density, centerRingPaint)
 
         // Show compact active action hint beneath the center core when hovering center
         if (scale > 0.6f && selectedSector == RadialSector.NONE) {
             centerTextPaint.alpha = (200 * scale).toInt().coerceIn(0, 220)
-            canvas.drawText("设置", centerX, centerY + curInnerR * 0.65f, centerTextPaint)
+            canvas.drawText("设置", drawCx, drawCy + curInnerR * 0.65f, centerTextPaint)
         }
     }
 

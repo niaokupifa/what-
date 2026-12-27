@@ -14,6 +14,7 @@ import android.view.View
 object ClickableWordFormatter {
 
     private val WORD_REGEX = Regex("[A-Za-z]{3,24}")
+    private val PHONETIC_REGEX = Regex("/[^/\\n]{1,64}/")
     private val SKIP_TOKENS = setOf(
         "the", "and", "for", "that", "with", "from", "this", "are", "was", "were",
         "not", "but", "you", "all", "can", "had", "her", "his", "one", "our", "out",
@@ -21,8 +22,10 @@ object ClickableWordFormatter {
     )
 
     internal fun extractClickableWords(text: String): List<Triple<Int, Int, String>> {
+        val phoneticRanges = PHONETIC_REGEX.findAll(text).map { it.range }.toList()
         val out = ArrayList<Triple<Int, Int, String>>()
         for (m in WORD_REGEX.findAll(text)) {
+            if (phoneticRanges.any { m.range.first >= it.first && m.range.last <= it.last }) continue
             val w = m.value
             if (w.lowercase() in SKIP_TOKENS) continue
             out.add(Triple(m.range.first, m.range.last + 1, w))

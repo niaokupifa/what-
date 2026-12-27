@@ -1,18 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.WhatOrb" parent="Theme.Material3.Dark.NoActionBar">
-        <item name="colorPrimary">@color/accent_violet</item>
-        <item name="colorOnPrimary">@color/text_primary</item>
+        <item name="colorPrimary">@color/book_gold</item>
+        <item name="colorOnPrimary">@color/bg_primary</item>
         <item name="colorSecondary">@color/accent_cyan</item>
         <item name="colorSurface">@color/bg_surface</item>
         <item name="colorOnSurface">@color/text_primary</item>
+        <item name="colorOutline">@color/stroke_subtle</item>
+        <item name="materialSwitchStyle">@style/WhatOrb.Switch</item>
+        <item name="sliderStyle">@style/WhatOrb.Slider</item>
         <item name="android:colorBackground">@color/bg_primary</item>
         <item name="android:statusBarColor">@color/bg_primary</item>
         <item name="android:navigationBarColor">@color/bg_primary</item>
     </style>
 
     <style name="Theme.WhatOrb.Popup" parent="Theme.Material3.Dark.NoActionBar">
-        <item name="colorPrimary">@color/accent_violet</item>
+        <item name="colorPrimary">@color/book_gold</item>
         <item name="colorSecondary">@color/accent_cyan</item>
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>
@@ -20,6 +23,62 @@
         <item name="android:backgroundDimAmount">0.45</item>
         <item name="android:windowCloseOnTouchOutside">true</item>
         <item name="android:windowAnimationStyle">@android:style/Animation.Dialog</item>
+    </style>
+
+    <style name="WhatOrb.Chip" parent="Widget.Material3.Chip.Filter">
+        <item name="checkedIconVisible">false</item>
+        <item name="chipBackgroundColor">@color/chip_bg_color</item>
+        <item name="chipStrokeColor">@color/chip_stroke_color</item>
+        <item name="chipStrokeWidth">1dp</item>
+        <item name="chipCornerRadius">12dp</item>
+        <item name="android:textColor">@color/chip_text_color</item>
+        <item name="android:textSize">12.5sp</item>
+        <item name="rippleColor">#26E6C27A</item>
+    </style>
+
+    <style name="WhatOrb.Switch" parent="Widget.Material3.CompoundButton.MaterialSwitch">
+        <item name="trackTint">@color/switch_track_color</item>
+        <item name="thumbTint">@color/switch_thumb_color</item>
+        <item name="trackDecorationTint">@color/switch_stroke_color</item>
+    </style>
+
+    <style name="WhatOrb.Slider" parent="Widget.Material3.Slider">
+        <item name="tickVisible">false</item>
+        <item name="trackHeight">4dp</item>
+        <item name="trackColorActive">@color/book_gold</item>
+        <item name="trackColorInactive">@color/book_rule</item>
+        <item name="trackStopIndicatorSize">0dp</item>
+        <item name="thumbColor">@color/book_ivory</item>
+        <item name="thumbRadius">7dp</item>
+        <item name="thumbWidth">14dp</item>
+        <item name="thumbHeight">14dp</item>
+        <item name="thumbTrackGapSize">0dp</item>
+        <item name="haloColor">#33E6C27A</item>
+    </style>
+
+    <style name="WhatOrb.TonalButton" parent="Widget.Material3.Button.TonalButton">
+        <item name="backgroundTint">@color/bg_surface_elevated</item>
+        <item name="android:textColor">@color/book_ivory</item>
+        <item name="strokeColor">@color/stroke_subtle</item>
+        <item name="strokeWidth">0.9dp</item>
+        <item name="cornerRadius">16dp</item>
+    </style>
+
+    <style name="WhatOrb.OutlinedButton" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="android:textColor">@color/book_ivory</item>
+        <item name="strokeColor">@color/stroke_subtle</item>
+        <item name="strokeWidth">1dp</item>
+        <item name="cornerRadius">14dp</item>
+    </style>
+
+    <style name="WhatOrb.TextInputLayout" parent="Widget.Material3.TextInputLayout.OutlinedBox">
+        <item name="boxBackgroundColor">#0B1222</item>
+        <item name="boxStrokeColor">@color/book_gold</item>
+        <item name="boxCornerRadiusTopStart">12dp</item>
+        <item name="boxCornerRadiusTopEnd">12dp</item>
+        <item name="boxCornerRadiusBottomStart">12dp</item>
+        <item name="boxCornerRadiusBottomEnd">12dp</item>
+        <item name="hintTextColor">@color/book_gold</item>
     </style>
 
     <style name="WhatOrb.Action" parent="@android:style/Widget.TextView">
@@ -35,6 +94,7 @@
         <item name="android:textSize">14sp</item>
         <item name="android:textStyle">bold</item>
     </style>
+
     <style name="VocabGrade" parent="Widget.Material3.Button.OutlinedButton">
         <item name="android:layout_width">0dp</item>
         <item name="android:layout_height">50dp</item>
@@ -43,6 +103,9 @@
         <item name="android:insetTop">0dp</item>
         <item name="android:insetBottom">0dp</item>
         <item name="android:textSize">14sp</item>
+        <item name="backgroundTint">#10182E</item>
+        <item name="strokeColor">@color/stroke_subtle</item>
+        <item name="strokeWidth">1dp</item>
         <item name="cornerRadius">14dp</item>
     </style>
 

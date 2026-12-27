@@ -3,12 +3,10 @@
     <string name="app_name">What? 悬浮词灵</string>
     <string name="notification_channel_name">悬浮词灵服务</string>
     <string name="notification_title">What? 悬浮词灵运行中</string>
-    <string name="notification_text">点击桌面悬浮球即可语音或文字查词</string>
     <string name="action_stop_orb">关闭悬浮球</string>
     <string name="hint_type_word">输入单词或问题，如 ephemeral…</string>
     <string name="status_listening">正在聆听，请说出单词或问题…</string>
     <string name="status_thinking">正在思考释义…</string>
-    <string name="status_ready">点一下说话，或点键盘打字</string>
     <string name="accessibility_service_desc">框选确认后，服务会截取屏幕并在本机裁剪、识别选区文字。截图不上传。主动使用 AI 会向所选服务发送查询文本。你可以随时在系统设置里停用此权限。</string>
     <string name="popup_label">What? 查词</string>
     <string name="capture_label">What? 悬浮词灵 · 框选识屏</string>

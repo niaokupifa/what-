@@ -242,7 +242,7 @@ class FloatingOrbService : Service() {
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
             dictionaryManager.trimMemory()
         }
     }
@@ -463,7 +463,7 @@ class FloatingOrbService : Service() {
                     .setDuration(150L)
                     .setInterpolator(DecelerateInterpolator())
                     .start()
-                showRadialSectorMenu()
+                showRadialSectorMenu(downRawX, downRawY)
             }
         }
 
@@ -565,7 +565,7 @@ class FloatingOrbService : Service() {
         orbParams = params
     }
 
-    private fun showRadialSectorMenu() {
+    private fun showRadialSectorMenu(anchorX: Float, anchorY: Float) {
         hideRadialSectorMenu()
         val orb = orbView ?: return
         val oParams = orbParams ?: return
@@ -595,20 +595,27 @@ class FloatingOrbService : Service() {
             }
         }
 
-        val menu = RadialSectorMenuView(this, wheelCenterX, wheelCenterY)
+        val menu = RadialSectorMenuView(this, wheelCenterX, wheelCenterY, anchorX, anchorY)
+        val baseFlags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                baseFlags
+            } else {
+                baseFlags or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+            },
             PixelFormat.TRANSLUCENT
         ).apply {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 layoutInDisplayCutoutMode =
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                fitInsetsTypes = 0
             }
         }
 
@@ -959,14 +966,14 @@ class FloatingOrbService : Service() {
         startVoiceListening()
     }
 
-    private fun restartVoiceListeningAfterDelay(shadowingTarget: String? = null) {
+    private fun restartVoiceListeningAfterDelay() {
         pendingVoiceStartRunnable?.let { mainHandler.removeCallbacks(it) }
         orbView?.orbState = OrbState.LISTENING
         setStatusDotColor(Color.parseColor("#38BDF8"))
         tvQuery?.text = "正在重新开启语音…"
         val runnable = Runnable {
             pendingVoiceStartRunnable = null
-            startVoiceListening(shadowingTarget)
+            startVoiceListening()
         }
         pendingVoiceStartRunnable = runnable
         mainHandler.postDelayed(runnable, 140L)
@@ -1010,20 +1017,25 @@ class FloatingOrbService : Service() {
         val btnKeyboard = view.findViewById<ImageButton>(R.id.btnKeyboard)
         val btnClose = view.findViewById<ImageButton>(R.id.btnClose)
         val btnSend = view.findViewById<ImageButton>(R.id.btnSend)
-        val btnShadowing = view.findViewById<LinearLayout>(R.id.btnShadowing)
         val btnSpeak = view.findViewById<LinearLayout>(R.id.btnSpeak)
         val btnCopy = view.findViewById<LinearLayout>(R.id.btnCopy)
 
-        btnVoice.setOnClickListener {
-            hideTextInput()
-            startVoiceListening()
+        view.setOnTouchListener { _, ev ->
+            if (ev.actionMasked == MotionEvent.ACTION_OUTSIDE && isKeyboardFocused) {
+                hideTextInput()
+                true
+            } else {
+                false
+            }
         }
 
-        btnShadowing.setOnClickListener {
-            val target = currentSpeakTarget.ifBlank { currentQueryText }.trim()
-            if (target.isNotEmpty()) {
-                hideTextInput()
-                startVoiceListening(shadowingTarget = target)
+        btnVoice.setOnClickListener {
+            hideTextInput()
+            if (isListening) {
+                stopListeningInternal()
+                restartVoiceListeningAfterDelay()
+            } else {
+                startVoiceListening()
             }
         }
 
@@ -1241,16 +1253,15 @@ class FloatingOrbService : Service() {
         submitQuery(text)
     }
 
-    private fun startVoiceListening(shadowingTarget: String? = null) {
+    private fun startVoiceListening() {
         activeQueryJob?.cancel()
+        tts?.stop()
         leaveReview()
         latestPartialText = ""
-        if (shadowingTarget == null) {
-            currentAnswerText = ""
-            currentSpeakTarget = ""
-            tvSourceBadge?.visibility = View.GONE
-            answerActionsRow?.visibility = View.GONE
-        }
+        currentAnswerText = ""
+        currentSpeakTarget = ""
+        tvSourceBadge?.visibility = View.GONE
+        answerActionsRow?.visibility = View.GONE
 
         val hasAudioPerm = ContextCompat.checkSelfPermission(
             this,
@@ -1273,24 +1284,6 @@ class FloatingOrbService : Service() {
 
         stopListeningInternal()
 
-        fun handleSpokenResult(spoken: String) {
-            if (shadowingTarget != null) {
-                val res = com.whatorb.app.voice.PronunciationScorer.score(shadowingTarget, spoken)
-                orbView?.orbState = OrbState.IDLE
-                setStatusDotColor(
-                    if (res.score >= 78) Color.parseColor("#22C55E") else Color.parseColor("#F59E0B")
-                )
-                tvQuery?.text = "跟读对照 · $shadowingTarget"
-                tvSourceBadge?.visibility = View.VISIBLE
-                tvSourceBadge?.text = "识别匹配度 ${res.score}% · ${res.grade}"
-                answerScroll?.visibility = View.VISIBLE
-                tvAnswer?.text = res.feedback
-                answerActionsRow?.visibility = View.VISIBLE
-            } else {
-                submitQuery(spoken)
-            }
-        }
-
         try {
             val recognizer = SpeechRecognizer.createSpeechRecognizer(this)
             speechRecognizer = recognizer
@@ -1299,12 +1292,8 @@ class FloatingOrbService : Service() {
                     if (recognizer !== speechRecognizer) return
                     isListening = true
                     orbView?.orbState = OrbState.LISTENING
-                    setStatusDotColor(Color.parseColor(if (shadowingTarget != null) "#EC4899" else "#38BDF8"))
-                    tvQuery?.text = if (shadowingTarget != null) {
-                        "🎙 请跟读：$shadowingTarget"
-                    } else {
-                        getString(R.string.status_listening)
-                    }
+                    setStatusDotColor(Color.parseColor("#38BDF8"))
+                    tvQuery?.text = getString(R.string.status_listening)
                 }
 
                 override fun onBeginningOfSpeech() {}
@@ -1327,7 +1316,7 @@ class FloatingOrbService : Service() {
                     val fallbackText = latestPartialText.trim()
                     stopListeningInternal()
                     if (fallbackText.isNotEmpty()) {
-                        handleSpokenResult(fallbackText)
+                        submitQuery(fallbackText)
                         return
                     }
                     orbView?.orbState = OrbState.IDLE
@@ -1350,7 +1339,7 @@ class FloatingOrbService : Service() {
                         ?: latestPartialText.trim()
                     stopListeningInternal()
                     if (finalText.isNotEmpty()) {
-                        handleSpokenResult(finalText)
+                        submitQuery(finalText)
                     } else {
                         orbView?.orbState = OrbState.IDLE
                         setStatusDotColor(Color.parseColor("#F59E0B"))
@@ -1379,10 +1368,7 @@ class FloatingOrbService : Service() {
                     RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                     RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
                 )
-                putExtra(
-                    RecognizerIntent.EXTRA_LANGUAGE,
-                    if (shadowingTarget != null) "en-US" else config.speechLanguage
-                )
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, config.speechLanguage)
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
                 putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
@@ -1390,13 +1376,9 @@ class FloatingOrbService : Service() {
 
             isListening = true
             orbView?.orbState = OrbState.LISTENING
-            setStatusDotColor(Color.parseColor(if (shadowingTarget != null) "#EC4899" else "#38BDF8"))
-            tvQuery?.text = if (shadowingTarget != null) {
-                "🎙 请跟读：$shadowingTarget"
-            } else {
-                getString(R.string.status_listening)
-            }
-            if (shadowingTarget == null) answerScroll?.visibility = View.GONE
+            setStatusDotColor(Color.parseColor("#38BDF8"))
+            tvQuery?.text = getString(R.string.status_listening)
+            answerScroll?.visibility = View.GONE
             mainHandler.removeCallbacks(listeningWatchdogRunnable)
             mainHandler.postDelayed(listeningWatchdogRunnable, 10_000L)
             recognizer.startListening(intent)

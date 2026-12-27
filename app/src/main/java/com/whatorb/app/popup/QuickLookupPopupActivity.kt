@@ -47,6 +47,15 @@ class QuickLookupPopupActivity : AppCompatActivity() {
         binding = ActivityQuickPopupBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
+        val dm = resources.displayMetrics
+        val maxCardPx = (440f * dm.density).toInt()
+        val availablePx = dm.widthPixels - (40f * dm.density).toInt()
+        if (availablePx > maxCardPx) {
+            binding.popupCard.layoutParams = binding.popupCard.layoutParams.apply {
+                width = maxCardPx
+            }
+        }
+
         settingsRepo = SettingsRepository(this)
         dictionaryManager = DictionaryManager(this)
         tts = TextToSpeech(this) { status ->

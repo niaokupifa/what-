@@ -22,7 +22,7 @@
             android:letterSpacing="0.16"
             android:text="FOLIO IV  ·  卷轴钤印"
             android:textColor="@color/book_gold"
-            android:textSize="10.5sp"
+            android:textSize="11sp"
             android:textStyle="bold" />
 
         <TextView
@@ -53,8 +53,9 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:fontFamily="serif"
                 android:text="悬浮球与语音交互"
-                android:textColor="@color/text_primary"
+                android:textColor="@color/book_ivory"
                 android:textSize="15.5sp"
                 android:textStyle="bold" />
 
@@ -82,7 +83,7 @@
 
                     <com.google.android.material.chip.Chip
                         android:id="@+id/chipLangZh"
-                        style="@style/Widget.Material3.Chip.Filter"
+                        style="@style/WhatOrb.Chip"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:checked="true"
@@ -90,7 +91,7 @@
 
                     <com.google.android.material.chip.Chip
                         android:id="@+id/chipLangEn"
-                        style="@style/Widget.Material3.Chip.Filter"
+                        style="@style/WhatOrb.Chip"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="English" />
@@ -175,7 +176,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="10dp"
                 android:text="悬浮球动态皮肤"
                 android:textColor="@color/text_secondary"
                 android:textSize="13sp" />
@@ -184,13 +185,13 @@
                 android:id="@+id/chipGroupOrbTheme"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
+                android:layout_marginTop="6dp"
                 app:selectionRequired="true"
                 app:singleSelection="true">
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chipThemeAurora"
-                    style="@style/Widget.Material3.Chip.Filter"
+                    style="@style/WhatOrb.Chip"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:checked="true"
@@ -198,21 +199,21 @@
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chipThemeCyber"
-                    style="@style/Widget.Material3.Chip.Filter"
+                    style="@style/WhatOrb.Chip"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="赛博青霓" />
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chipThemeSunset"
-                    style="@style/Widget.Material3.Chip.Filter"
+                    style="@style/WhatOrb.Chip"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="琥珀暖金" />
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chipThemeInk"
-                    style="@style/Widget.Material3.Chip.Filter"
+                    style="@style/WhatOrb.Chip"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="极简护眼" />
@@ -231,6 +232,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:fontFamily="serif"
                 android:text="定期自动清理与存储空间"
                 android:textColor="@color/accent_cyan"
                 android:textSize="15.5sp"
@@ -239,7 +241,8 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
+                android:layout_marginTop="5dp"
+                android:lineSpacingExtra="2dp"
                 android:text="最多保留最近 120 条未收藏记录，超过设定天数会清理。收藏不计入上限，不会自动过期。"
                 android:textColor="@color/text_secondary"
                 android:textSize="12sp" />
@@ -262,14 +265,14 @@
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chipRet3d"
-                    style="@style/Widget.Material3.Chip.Filter"
+                    style="@style/WhatOrb.Chip"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="3 天" />
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chipRet7d"
-                    style="@style/Widget.Material3.Chip.Filter"
+                    style="@style/WhatOrb.Chip"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:checked="true"
@@ -277,21 +280,21 @@
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chipRet15d"
-                    style="@style/Widget.Material3.Chip.Filter"
+                    style="@style/WhatOrb.Chip"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="15 天" />
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chipRet30d"
-                    style="@style/Widget.Material3.Chip.Filter"
+                    style="@style/WhatOrb.Chip"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="30 天" />
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chipRetNever"
-                    style="@style/Widget.Material3.Chip.Filter"
+                    style="@style/WhatOrb.Chip"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="永不清理" />
@@ -327,11 +330,13 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnRunCleanupNow"
+                style="@style/WhatOrb.TonalButton"
                 android:layout_width="match_parent"
                 android:layout_height="44dp"
                 android:layout_marginTop="12dp"
                 android:text="立即清理过期记录与缓存垃圾"
-                app:backgroundTint="@color/accent_indigo"
+                android:textColor="@color/book_gold"
+                android:textStyle="bold"
                 app:cornerRadius="14dp" />
         </LinearLayout>
 
@@ -347,9 +352,10 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:fontFamily="serif"
                 android:text="关于 What? 悬浮词灵"
-                android:textColor="@color/text_primary"
-                android:textSize="15sp"
+                android:textColor="@color/book_ivory"
+                android:textSize="15.5sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -357,7 +363,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
                 android:lineSpacingExtra="3dp"
-                android:text="离线词库来自 ECDICT。历史和收藏保存在本机，不会自动同步。卸载前请在生词本导出需保留的词条。跟读只比较识别文本，系统语音服务可能联网。"
+                android:text="离线词库来自 ECDICT。历史和收藏保存在本机，不会自动同步。卸载前请在生词本导出需保留的词条。系统语音服务可能联网。"
                 android:textColor="@color/text_secondary"
                 android:textSize="12.5sp" />
         </LinearLayout>
